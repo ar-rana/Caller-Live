@@ -50,6 +50,17 @@ Notable settings in `next.config.ts` that change runtime behavior:
 - `components/ui/` holds shadcn primitives in the **`base-nova` style, built on Base UI (`@base-ui/react`), not Radix**. Primitive APIs follow Base UI (for example, the `render` prop, not `asChild`). Variants use `class-variance-authority`. Add new primitives with the shadcn CLI (`npx shadcn add <name>`), configured by `components.json`. Compose app-level components in `components/`, not in `ui/`.
 - `cn()` comes from the `cn` npm package. `lib/utils.ts` just re-exports it, and some primitives import from `"cn"` directly. Either works.
 - Code highlighting: `lib/highlighter.tsx` holds a lazily created singleton Shiki core highlighter (JS regex engine, github light/dark themes). Each language is loaded on first use, and only the languages listed in its `languages` map are supported. `hooks/use-highlighted-code.ts` adds streaming support: it tokenizes only newly completed lines by carrying the Shiki grammar state forward, and it re-tokenizes just the trailing partial line on each render. `components/ui/code-block.tsx` is the consumer.
+- **Theme:** soft blue and white. The tokens live in `app/globals.css`: `:root` for light mode, `.dark` for a soft navy. `--brand` is the logo ink colour.
+  - The theme is switched by our own code, not `next-themes`. `components/theme/theme-script.tsx` sets the `dark` class before first paint, `use-theme.ts` stores the choice in localStorage under `caller-theme`, and `theme-toggle.tsx` is the switcher.
+  - The logo is `public/caller-wordmark.png`, a transparent copy of `caller-logo.png`. It's applied as a CSS mask in `components/brand/logo.tsx`, so it takes the `bg-brand` colour in both themes.
+- **Routes:** pages live in the `app/(site)` group, which shares `SiteHeader`.
+  - `/` is the landing page, with join-by-code.
+  - `/login` is Google sign-in and takes a `?next=` return path.
+  - `/dashboard` requires sign-in. `proxy.ts` does a quick cookie check, and `requireUser()` does the real check.
+  - `/live/[id]` is the pre-join lobby and is open to guests.
+- **Session reads:** anything that reads the session (`getSession`, `requireUser`) must render inside `<Suspense>`, because `cacheComponents` is on.
+- **Shared UI:** `LanguagePicker` (`components/language/`) is the single searchable language combobox, used for both the host's speaking language and participants' "Listen in" language.
+- The shadcn skill's rules apply: icons inside buttons use `data-icon`, loading buttons are a `Spinner` plus `disabled`, forms are `FieldGroup`/`Field`, and notifications use `toast` from `components/ui/toast`.
 - Path alias: `@/*` resolves to this directory's root.
 - Prefer Server Components. Add `"use client"` only when needed.
 

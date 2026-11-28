@@ -31,8 +31,6 @@ export interface Language {
 
 export const LANGUAGES: readonly Language[] = registry.languages as Language[];
 
-/** Sentinel the host can pick at creation; resolved at mic check, then locked. */
-export const AUTO_DETECT = "auto" as const;
 
 const byCode = new Map(LANGUAGES.map((l) => [l.code, l]));
 
