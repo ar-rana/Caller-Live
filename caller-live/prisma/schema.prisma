@@ -3,8 +3,9 @@
 // caller-hub reads and writes the same tables with plain SQL (pg).
 
 generator client {
-  provider = "prisma-client"
-  output   = "../lib/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../lib/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -26,6 +27,8 @@ model User {
   updatedAt     DateTime  @updatedAt
   sessions      Session[]
   accounts      Account[]
+  hostedCalls   Call[]
+  subHostOf     CallSubHost[]
 
   @@map("users")
 }
@@ -75,4 +78,52 @@ model Verification {
 
   @@index([identifier])
   @@map("verifications")
+}
+
+// ------------------------Caller-Hub Main Schemas--------------------------
+
+enum CallStatus {
+  live
+  completed
+
+  @@map("call_status")
+}
+
+model Call {
+  id                     String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  joinCode               String     @map("join_code") @db.Char(6)
+  title                  String
+  status                 CallStatus @default(live)
+  hostId                 String     @map("host_id") @db.Uuid
+  host                   User       @relation(fields: [hostId], references: [id])
+  hostLanguage           String     @map("host_language") // registry code like "hi-IN"
+  maxParticipants        Int        @map("max_participants")
+  allowParticipantUnmute Boolean    @default(true) @map("allow_participant_unmute")
+  livekitRoom            String     @unique @map("livekit_room")
+  languages              Json       // { activeLanguages: { [code]: { active, transcript } }, usedLanguages: [code] }
+  glossary               Json       @default("[]") // up to 50 terms
+  totalParticipants      Int        @default(0) @map("total_participants")
+  peakParticipants       Int        @default(0) @map("peak_participants")
+  durationSeconds        Int?       @map("duration_seconds") // set when completed
+  createdAt              DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  startedAt              DateTime?  @map("started_at") @db.Timestamptz(3) // host pressed Start
+  endedAt                DateTime?  @map("ended_at") @db.Timestamptz(3)
+  subHosts               CallSubHost[]
+
+  @@unique([joinCode], map: "call_live_join_code", where: raw("status = 'live'"))
+  @@index([hostId, createdAt(sort: Desc)], map: "call_host_idx")
+  @@map("calls")
+}
+
+// Sub-hosts must be real users: "no account = no sub-host"
+// max 5 sub-hosts.
+model CallSubHost {
+  callId  String   @map("call_id") @db.Uuid
+  call    Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
+  userId  String   @map("user_id") @db.Uuid
+  user    User     @relation(fields: [userId], references: [id])
+  addedAt DateTime @default(now()) @map("added_at") @db.Timestamptz(3)
+
+  @@id([callId, userId])
+  @@map("call_sub_hosts")
 }

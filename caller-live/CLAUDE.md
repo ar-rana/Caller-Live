@@ -29,6 +29,10 @@ There is no test framework set up yet. `npm install` runs `prisma generate` (pos
   - `lib/session.ts`: `getSession()` / `getUserId()`.
 
   User ids are Postgres uuids (`generateId: "uuid"`). With `cacheComponents` on, session reads must sit inside `<Suspense>` (see `node_modules/next/dist/docs/01-app/02-guides/authentication-with-cache-components.md`).
+- **Call tables:** `calls` and `call_sub_hosts` use snake_case columns because the hub writes them with raw SQL.
+  - The `join_code` unique index is partial (live calls only) and uses the `partialIndexes` preview feature.
+  - The 2–25 `max_participants` cap is enforced in caller-hub logic only, not in the database.
+- **Language registry:** `lib/languages.json` plus `lib/languages.ts`. Both are copied verbatim into `caller-hub/src/`, so edit both copies together. `code` is the canonical id; Sarvam STT, Sarvam translation and browser speech each have their own code field (Odia: `od-IN` / `or-IN`). The `calls.languages` JSON shape and `initialCallLanguages()` live in `lib/languages.ts` too.
 - `better-auth` was installed with `--legacy-peer-deps`, because its optional TanStack Start peer conflicts with shadcn's Babel. Use the same flag if npm complains when reinstalling it.
 
 ## This is NOT the Next.js you know
