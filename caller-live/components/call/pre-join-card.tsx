@@ -23,15 +23,17 @@ import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { LanguagePicker } from "@/components/language/language-picker";
 import { joinCall } from "@/actions/calls";
-import type { CallInfo } from "@/lib/hub";
+import type { CallInfo, JoinResult } from "@/lib/hub";
 
 export function PreJoinCard({
   call,
   signedInName,
+  onJoined,
   className,
 }: {
   call: CallInfo;
   signedInName: string | null; // optional for guests
+  onJoined: (result: JoinResult) => void;
   className?: string;
 }) {
   const [name, setName] = React.useState(signedInName ?? "");
@@ -52,12 +54,7 @@ export function PreJoinCard({
         });
         return;
       }
-      // TODO(Block C): connect to LiveKit with result.livekit and show the call.
-      toast.add({
-        type: "success",
-        title: "Joined",
-        description: `You're in as ${result.role}.`,
-      });
+      onJoined(result);
     });
   }
 

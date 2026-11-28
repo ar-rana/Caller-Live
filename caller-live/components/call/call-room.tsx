@@ -1,0 +1,342 @@
+"use client";
+
+import * as React from "react";
+import {
+  isTrackReference,
+  LiveKitRoom,
+  RoomAudioRenderer,
+  useAudioPlayback,
+  useDataChannel,
+  useIsMuted,
+  useIsSpeaking,
+  useLocalParticipant,
+  useLocalParticipantPermissions,
+  useParticipantInfo,
+  useRoomContext,
+  useTrackToggle,
+  useTracks,
+  VideoTrack,
+  type TrackReferenceOrPlaceholder,
+} from "@livekit/components-react";
+import { DisconnectReason, Track } from "livekit-client";
+import {
+  ClockIcon,
+  LogOutIcon,
+  MicIcon,
+  MicOffIcon,
+  MonitorUpIcon,
+  PhoneOffIcon,
+  PlayIcon,
+  Volume2Icon,
+  VideoIcon,
+  VideoOffIcon,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
+import { endCall, startCall } from "@/actions/calls";
+import { initials } from "@/lib/format";
+import type { CallSummary, JoinResult } from "@/lib/hub";
+import { languageLabel } from "@/lib/languages";
+import { cn } from "@/lib/utils";
+
+// The live call screen. The browser connects with autoSubscribe off: it
+// receives exactly the tracks caller-hub subscribes it to (everyone's video,
+// same-language audio). See docs/livekit.md.
+
+/** Messages caller-hub sends over the room's data channel. */
+type HubMessage = { type: "call_started"; startedAt: string } | { type: "call_ended" };
+
+export function CallRoom({
+  join,
+  onLeft,
+  onEnded,
+}: {
+  join: JoinResult;
+  onLeft: () => void;
+  onEnded: (summary?: CallSummary) => void;
+}) {
+  return (
+    <LiveKitRoom
+      serverUrl={join.livekit.url}
+      token={join.livekit.token}
+      audio={false} // everyone joins muted
+      video={false}
+      connectOptions={{ autoSubscribe: false }}
+      onDisconnected={(reason) => {
+        if (reason === DisconnectReason.ROOM_DELETED) onEnded();
+        else onLeft();
+      }}
+      onError={(error) => toast.add({ type: "error", title: "Call connection problem", description: error.message })}
+      className="flex w-full flex-1 flex-col gap-4"
+    >
+      <CallStage join={join} onEnded={onEnded} />
+      <RoomAudioRenderer />
+    </LiveKitRoom>
+  );
+}
+
+function CallStage({ join, onEnded }: { join: JoinResult; onEnded: (summary?: CallSummary) => void }) {
+  const [startedAt, setStartedAt] = React.useState(join.call.startedAt);
+  const { localParticipant } = useLocalParticipant();
+  const language = parseLanguage(localParticipant.metadata);
+
+  useDataChannel((message) => {
+    const data = JSON.parse(new TextDecoder().decode(message.payload)) as HubMessage;
+    if (data.type === "call_started") setStartedAt(data.startedAt);
+    if (data.type === "call_ended") onEnded();
+  });
+
+  // Participants wait until the host starts; host and sub-hosts see the room.
+  const waiting = !startedAt && join.role === "participant";
+
+  return (
+    <>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="truncate text-lg font-semibold">{join.call.title}</h1>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <Badge variant={startedAt ? "default" : "secondary"}>{startedAt ? "Live" : "Not started"}</Badge>
+            {language && <span>Listening in {languageLabel(language)}</span>}
+          </div>
+        </div>
+        {join.role === "host" && (
+          <HostControls callId={join.call.id} started={!!startedAt} onStarted={setStartedAt} onEnded={onEnded} />
+        )}
+      </header>
+
+      <AudioPlaybackAlert />
+
+      {waiting ? (
+        <Empty className="flex-1 border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <ClockIcon />
+            </EmptyMedia>
+            <EmptyTitle>Waiting for the host</EmptyTitle>
+            <EmptyDescription>You&apos;re connected. The call begins as soon as the host taps Start.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <ParticipantGrid />
+      )}
+
+      <ControlBar />
+    </>
+  );
+}
+
+function HostControls({
+  callId,
+  started,
+  onStarted,
+  onEnded,
+}: {
+  callId: string;
+  started: boolean;
+  onStarted: (startedAt: string) => void;
+  onEnded: (summary?: CallSummary) => void;
+}) {
+  const [pending, startTransition] = React.useTransition();
+
+  function start() {
+    startTransition(async () => {
+      const result = await startCall(callId);
+      if ("error" in result) toast.add({ type: "error", title: "Couldn't start", description: result.error });
+      else onStarted(result.startedAt!);
+    });
+  }
+
+  function end() {
+    startTransition(async () => {
+      const result = await endCall(callId);
+      if ("error" in result) toast.add({ type: "error", title: "Couldn't end the call", description: result.error });
+      else onEnded(result);
+    });
+  }
+
+  return (
+    <div className="flex gap-2">
+      {!started && (
+        <Button onClick={start} disabled={pending}>
+          {pending ? <Spinner data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
+          Start
+        </Button>
+      )}
+      <AlertDialog>
+        <AlertDialogTrigger render={<Button variant="destructive" disabled={pending} />}>
+          <PhoneOffIcon data-icon="inline-start" />
+          End call
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>End the call for everyone?</AlertDialogTitle>
+            <AlertDialogDescription>Everyone is disconnected and the call can&apos;t be rejoined.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={end}>
+              End call
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+/** Browsers block audio until the user interacts; this unblocks it. */
+function AudioPlaybackAlert() {
+  const { canPlayAudio, startAudio } = useAudioPlayback();
+  if (canPlayAudio) return null;
+  return (
+    <Alert>
+      <Volume2Icon />
+      <AlertTitle>Sound is off</AlertTitle>
+      <AlertDescription>Your browser needs a click before it can play the call audio.</AlertDescription>
+      <AlertAction>
+        <Button size="sm" onClick={() => void startAudio()}>
+          Turn on sound
+        </Button>
+      </AlertAction>
+    </Alert>
+  );
+}
+
+function ParticipantGrid() {
+  // onlySubscribed: false so everyone gets a tile, even before the hub has
+  // subscribed us to their video.
+  const tracks = useTracks(
+    [
+      { source: Track.Source.Camera, withPlaceholder: true },
+      { source: Track.Source.ScreenShare, withPlaceholder: false },
+    ],
+    { onlySubscribed: false },
+  );
+  return (
+    <div className="grid flex-1 content-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {tracks.map((trackRef) => (
+        <ParticipantTile key={`${trackRef.participant.identity}:${trackRef.source}`} trackRef={trackRef} />
+      ))}
+    </div>
+  );
+}
+
+function ParticipantTile({ trackRef }: { trackRef: TrackReferenceOrPlaceholder }) {
+  const { participant } = trackRef;
+  const { name, metadata } = useParticipantInfo({ participant });
+  const speaking = useIsSpeaking(participant);
+  const micMuted = useIsMuted({ participant, source: Track.Source.Microphone });
+  const language = parseLanguage(metadata);
+  const showVideo = isTrackReference(trackRef) && !!trackRef.publication.track && !trackRef.publication.isMuted;
+  const label = name || "Guest";
+
+  return (
+    <div
+      className={cn(
+        "relative aspect-video overflow-hidden rounded-xl border bg-muted",
+        speaking && "ring-2 ring-primary",
+      )}
+    >
+      {showVideo ? (
+        <VideoTrack
+          trackRef={trackRef}
+          className={cn("size-full", trackRef.source === Track.Source.ScreenShare ? "object-contain" : "object-cover")}
+        />
+      ) : (
+        <div className="flex size-full items-center justify-center">
+          <Avatar className="size-16">
+            <AvatarFallback>{initials(label)}</AvatarFallback>
+          </Avatar>
+        </div>
+      )}
+      <div className="absolute inset-x-2 bottom-2 flex flex-wrap items-center gap-1.5">
+        <Badge variant="secondary">
+          {micMuted ? <MicOffIcon /> : <MicIcon />}
+          <span className="max-w-32 truncate">
+            {label}
+            {participant.isLocal && " (you)"}
+            {trackRef.source === Track.Source.ScreenShare && " · screen"}
+          </span>
+        </Badge>
+        {language && <Badge variant="outline" className="bg-background/80">{languageLabel(language)}</Badge>}
+      </div>
+    </div>
+  );
+}
+
+function ControlBar() {
+  const room = useRoomContext();
+  const permissions = useLocalParticipantPermissions();
+  const canPublish = permissions?.canPublish ?? false;
+
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-2 border-t pt-4">
+      {canPublish && (
+        <>
+          <MediaToggle source={Track.Source.Microphone} label="microphone" onIcon={MicIcon} offIcon={MicOffIcon} />
+          <MediaToggle source={Track.Source.Camera} label="camera" onIcon={VideoIcon} offIcon={VideoOffIcon} />
+          <MediaToggle source={Track.Source.ScreenShare} label="screen share" onIcon={MonitorUpIcon} offIcon={MonitorUpIcon} />
+        </>
+      )}
+      <Button variant="outline" onClick={() => void room.disconnect()}>
+        <LogOutIcon data-icon="inline-start" />
+        Leave
+      </Button>
+    </div>
+  );
+}
+
+function MediaToggle({
+  source,
+  label,
+  onIcon: OnIcon,
+  offIcon: OffIcon,
+}: {
+  source: Track.Source.Microphone | Track.Source.Camera | Track.Source.ScreenShare;
+  label: string;
+  onIcon: LucideIcon;
+  offIcon: LucideIcon;
+}) {
+  const { toggle, enabled, pending } = useTrackToggle({
+    source,
+    onDeviceError: (error) => toast.add({ type: "error", title: `Couldn't use your ${label}`, description: error.message }),
+  });
+  return (
+    <Button
+      variant={enabled ? "default" : "outline"}
+      size="icon"
+      aria-label={`${enabled ? "Turn off" : "Turn on"} ${label}`}
+      aria-pressed={enabled}
+      disabled={pending}
+      onClick={() => void toggle()}
+    >
+      {enabled ? <OnIcon /> : <OffIcon />}
+    </Button>
+  );
+}
+
+/** Language from the participant metadata that caller-hub sets. */
+function parseLanguage(metadata: string | undefined): string | null {
+  try {
+    return (JSON.parse(metadata || "{}") as { language?: string }).language ?? null;
+  } catch {
+    return null;
+  }
+}

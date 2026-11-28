@@ -67,6 +67,12 @@
       "skillPath": "prisma-upgrade-v7/SKILL.md",
       "computedHash": "d3f7e7862612eaba013c99fc51452a98a0071394f83014dff0d85514137955c1"
     },
+    "reading-livekit-docs": {
+      "source": "livekit/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/reading-livekit-docs/SKILL.md",
+      "computedHash": "b4625dbc4c1d7b25db19429027d16a12895b4888a100e6dacc6c59f4f57d4a41"
+    },
     "shadcn": {
       "source": "shadcn/ui",
       "sourceType": "github",

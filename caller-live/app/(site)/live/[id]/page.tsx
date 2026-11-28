@@ -4,7 +4,7 @@ import { PhoneOffIcon } from "lucide-react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageContainer } from "@/components/layout/page-container";
-import { PreJoinCard } from "@/components/call/pre-join-card";
+import { CallView } from "@/components/call/call-view";
 import { hub, HubError, type CallInfo } from "@/lib/hub";
 import { getSession } from "@/lib/session";
 
@@ -45,5 +45,5 @@ async function Lobby({ params }: { params: PageProps<"/live/[id]">["params"] }) 
     );
   }
 
-  return <PreJoinCard call={call} signedInName={session?.user.name ?? null} className="w-full max-w-md" />;
+  return <CallView call={call} signedInName={session?.user.name ?? null} />;
 }

@@ -66,3 +66,9 @@ export interface JoinResult {
   livekit: { url: string; token: string };
   call: CallInfo;
 }
+
+export interface CallSummary {
+  durationSeconds: number;
+  totalParticipants: number;
+  usedLanguages: string[];
+}

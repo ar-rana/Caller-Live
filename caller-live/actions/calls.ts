@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { hub, HubError, participantCookie, type CallInfo, type JoinResult } from "@/lib/hub";
+import { hub, HubError, participantCookie, type CallInfo, type CallSummary, type JoinResult } from "@/lib/hub";
 
 // Server actions for calls. Each one forwards to caller-hub, which checks
 // input and permissions. Errors come back as { error } because Next hides
@@ -66,7 +66,7 @@ export async function changeLanguage(callId: string, language: string): Promise<
 }
 
 export async function endCall(callId: string) {
-  return hub<{ durationSeconds: number; totalParticipants: number; usedLanguages: string[] }>(
+  return hub<CallSummary>(
     "POST",
     `/calls/${callId}/end`,
     { callId },
