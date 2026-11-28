@@ -12,51 +12,67 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { LanguagePicker } from "@/components/language/language-picker";
-
-const NAME_MAX = 40;
+import { joinCall } from "@/actions/calls";
+import type { CallInfo } from "@/lib/hub";
 
 export function PreJoinCard({
-  callId,
+  call,
   signedInName,
   className,
 }: {
-  callId: string;
-  /** Present when the visitor is signed in; guests type a name. */
-  signedInName: string | null;
+  call: CallInfo;
+  signedInName: string | null; // optional for guests
   className?: string;
 }) {
   const [name, setName] = React.useState(signedInName ?? "");
   const [language, setLanguage] = React.useState<string | null>(null);
-  const [pending, setPending] = React.useState(false);
+  const [pending, startTransition] = React.useTransition();
   const canJoin = !!language && name.trim().length > 0 && !pending;
 
-  async function onSubmit(event: React.FormEvent) {
+  function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!canJoin) return;
-    setPending(true);
-    // TODO(Block C): audio test ("Can you hear this?" in the chosen language),
-    // then POST /api/calls/{id}/join -> caller-hub and connect to LiveKit.
-    toast.add({
-      type: "info",
-      title: "Ready to join",
-      description: "Joining needs caller-hub and LiveKit, which come next.",
+    startTransition(async () => {
+      const result = await joinCall(call.id, { name: name.trim(), language });
+      if ("error" in result) {
+        toast.add({
+          type: "error",
+          title: "Couldn't join",
+          description: result.error,
+        });
+        return;
+      }
+      // TODO(Block C): connect to LiveKit with result.livekit and show the call.
+      toast.add({
+        type: "success",
+        title: "Joined",
+        description: `You're in as ${result.role}.`,
+      });
     });
-    setPending(false);
   }
 
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle>Join call</CardTitle>
+        <CardTitle>{call.title}</CardTitle>
         <CardDescription className="flex flex-wrap items-center gap-2">
-          {/* TODO(Block B): call title from caller-hub. */}
-          <span className="truncate">Call {callId.slice(0, 8)}</span>
-          <Badge variant="secondary">You join muted</Badge>
+          <span>
+            {call.participantCount} of {call.maxParticipants} in the call
+          </span>
+          <Badge variant="secondary">
+            {call.startedAt ? "Live" : "Not started yet"}
+          </Badge>
+          <Badge variant="outline">You join muted</Badge>
         </CardDescription>
       </CardHeader>
       <form onSubmit={onSubmit} className="contents">
@@ -70,11 +86,13 @@ export function PreJoinCard({
                 autoComplete="name"
                 placeholder="How others will see you"
                 value={name}
-                maxLength={NAME_MAX}
+                maxLength={40}
                 onChange={(event) => setName(event.target.value)}
               />
               {!signedInName && (
-                <FieldDescription>Joining as a guest. No account needed.</FieldDescription>
+                <FieldDescription>
+                  Joining as a guest. No account needed.
+                </FieldDescription>
               )}
             </Field>
             <Field>
@@ -90,15 +108,19 @@ export function PreJoinCard({
                 placeholder="Choose your language"
               />
               <FieldDescription>
-                You&apos;ll hear and read everyone in this language, and speak in
-                it too.
+                You&apos;ll hear and read everyone in this language, and speak
+                in it too.
               </FieldDescription>
             </Field>
           </FieldGroup>
         </CardContent>
         <CardFooter>
           <Button type="submit" disabled={!canJoin} className="w-full">
-            {pending ? <Spinner data-icon="inline-start" /> : <LogInIcon data-icon="inline-start" />}
+            {pending ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <LogInIcon data-icon="inline-start" />
+            )}
             Join
           </Button>
         </CardFooter>

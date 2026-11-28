@@ -60,7 +60,7 @@ export function hubToken(room: string) {
   return token.toJwt();
 }
 
-/** Returns the existing room if it is already open, so it's safe to repeat. */
+// create room
 export function ensureRoom(room: string, maxParticipants: number) {
   return livekit.room.createRoom({
     name: room,

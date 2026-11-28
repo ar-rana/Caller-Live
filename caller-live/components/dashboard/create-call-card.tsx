@@ -24,6 +24,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { LanguagePicker } from "@/components/language/language-picker";
 import { MAX_PARTICIPANTS_CAP, MIN_PARTICIPANTS } from "@/lib/call-limits";
+import { createCall } from "@/actions/calls";
 
 const TITLE_MAX = 120;
 
@@ -35,29 +36,23 @@ export function CreateCallCard({ className }: { className?: string }) {
   const [maxParticipants, setMaxParticipants] =
     React.useState(MAX_PARTICIPANTS_CAP);
   const [errors, setErrors] = React.useState<Errors>({});
-  const [pending, setPending] = React.useState(false);
+  const [pending, startTransition] = React.useTransition();
 
-  function validate(): Errors {
-    const next: Errors = {};
-    if (!title.trim()) next.title = "Give your call a title.";
-    if (!language) next.language = "Pick the language you'll speak in.";
-    return next;
-  }
-
-  async function onSubmit(event: React.FormEvent) {
+  function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const found = validate();
+    const found: Errors = {};
+    if (!title.trim()) found.title = "Give your call a title.";
+    if (!language) found.language = "Pick the language you'll speak in.";
     setErrors(found);
-    if (Object.keys(found).length) return;
+    if (!language || found.title) return;
 
-    setPending(true);
-    // TODO(Block B): POST /api/calls -> caller-hub, then router.push(`/live/${id}`).
-    toast.add({
-      type: "info",
-      title: "Form ready",
-      description: "Creating the call needs caller-hub, which comes next.",
+    startTransition(async () => {
+      // Redirects to /live/{id} on success.
+      const result = await createCall({ title: title.trim(), language, maxParticipants });
+      if (result?.error) {
+        toast.add({ type: "error", title: "Couldn't create the call", description: result.error });
+      }
     });
-    setPending(false);
   }
 
   return (

@@ -8,26 +8,25 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@/components/ui/input-otp";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
+import { findCallByCode } from "@/actions/calls";
 
 const CODE_LENGTH = 6;
 
 export function JoinCodeForm() {
   const [code, setCode] = React.useState("");
-  const [pending, setPending] = React.useState(false);
+  const [pending, startTransition] = React.useTransition();
   const complete = code.length === CODE_LENGTH;
 
-  async function onSubmit(event: React.FormEvent) {
+  function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!complete) return;
-    setPending(true);
-    // TODO(Block B): resolve the code via Next -> caller-hub, then
-    // router.push(`/live/${id}`).
-    toast.add({
-      type: "info",
-      title: "Almost there",
-      description: "Joining by code needs caller-hub, which comes next.",
+    startTransition(async () => {
+      // Redirects to the call's lobby on success.
+      const result = await findCallByCode(code);
+      if (result?.error) {
+        toast.add({ type: "error", title: "Couldn't find that call", description: result.error });
+      }
     });
-    setPending(false);
   }
 
   return (

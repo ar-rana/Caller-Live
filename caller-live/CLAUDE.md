@@ -41,7 +41,8 @@ This is the live-call authority: Express 5 plus zod (schemas in `src/lib/Schemas
 
 - **Identity headers from Next:**
   - `x-user-id` is the verified Better Auth id; omit it for guests.
-  - `x-participant-token` is the hub-signed JWT that Next keeps in a cookie.
+  - `x-participant-token` is the hub-signed JWT that Next keeps in the httpOnly cookie `caller-pt-<callId>`.
+- **Next side:** `lib/hub.ts` is the server-only client (adds the headers above). `actions/calls.ts` holds the server actions the UI calls (create, find by code, join, start, change language, end); they return `{ error }` instead of throwing. The browser never calls the hub directly.
 - **Routes** (`src/calls/routes.ts`): `POST /calls`, `GET /calls/code/:code`, `GET /calls/:id`, `POST /calls/:id/{join,start,language,end}`.
 - **Code layout:**
   - `src/calls/service.ts` holds the logic.
