@@ -1,0 +1,70 @@
+import { AccessToken, LiveKitAPI } from "livekit-server-sdk";
+import { env } from "./env.js";
+import type { Role } from "../calls/state.js";
+
+export const livekit = new LiveKitAPI({
+  host: env.livekitUrl.replace(/^ws/, "http"), // wss://x -> https://x
+  apiKey: env.livekitApiKey,
+  secret: env.livekitApiSecret,
+});
+
+/**
+ * Set by the hub on each LiveKit participant. Browsers can't change it
+ * (canUpdateOwnMetadata false), so the hub reads the language back from it
+ * when a participant connects.
+ */
+export interface ParticipantMetadata {
+  role: Role;
+  language: string;
+}
+
+/** Browser token. The browser connects with autoSubscribe off; the hub decides subscriptions. */
+export function browserToken(o: {
+  room: string;
+  identity: string;
+  name: string;
+  metadata: ParticipantMetadata;
+  canPublish: boolean;
+}) {
+  const token = new AccessToken(env.livekitApiKey, env.livekitApiSecret, {
+    identity: o.identity,
+    name: o.name,
+    metadata: JSON.stringify(o.metadata),
+    ttl: "6h",
+  });
+  token.addGrant({
+    room: o.room,
+    roomJoin: true,
+    canSubscribe: true,
+    canPublish: o.canPublish,
+    canPublishData: false, // all data messages come from the hub
+    canUpdateOwnMetadata: false,
+  });
+  return token.toJwt();
+}
+
+/** The hub's own token: hidden, sends data, never publishes media. */
+export function hubToken(room: string) {
+  const token = new AccessToken(env.livekitApiKey, env.livekitApiSecret, {
+    identity: "hub",
+    ttl: "12h",
+  });
+  token.addGrant({
+    room,
+    roomJoin: true,
+    hidden: true,
+    canSubscribe: true,
+    canPublish: false,
+    canPublishData: true,
+  });
+  return token.toJwt();
+}
+
+/** Returns the existing room if it is already open, so it's safe to repeat. */
+export function ensureRoom(room: string, maxParticipants: number) {
+  return livekit.room.createRoom({
+    name: room,
+    maxParticipants: maxParticipants + 1, // + the hub
+    emptyTimeout: 5 * 60,
+  });
+}

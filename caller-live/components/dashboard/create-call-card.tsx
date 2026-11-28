@@ -40,8 +40,6 @@ export function CreateCallCard({ className }: { className?: string }) {
   function validate(): Errors {
     const next: Errors = {};
     if (!title.trim()) next.title = "Give your call a title.";
-    else if (title.trim().length > TITLE_MAX)
-      next.title = `Keep it under ${TITLE_MAX} characters.`;
     if (!language) next.language = "Pick the language you'll speak in.";
     return next;
   }

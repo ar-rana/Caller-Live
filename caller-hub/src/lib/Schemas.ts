@@ -1,0 +1,26 @@
+import * as z from "zod";
+import { isLanguageCode } from "../languages.js";
+
+// Prototype limit: 2-25 people per call. Enforced here, not in the database.
+// Same numbers as caller-live/lib/call-limits.ts.
+const MIN_PARTICIPANTS = 2;
+const MAX_PARTICIPANTS = 25;
+
+const LanguageCode = z.string().refine(isLanguageCode, "Unknown language code");
+
+export const CallId = z.uuid();
+
+export const JoinCode = z.string().regex(/^\d{6}$/, "Join code is 6 digits");
+
+export const NewCallReq = z.object({
+  title: z.string().trim().min(1).max(120),
+  language: LanguageCode,
+  maxParticipants: z.int().min(MIN_PARTICIPANTS).max(MAX_PARTICIPANTS),
+});
+
+export const JoinCallReq = z.object({
+  name: z.string().trim().min(1).max(40),
+  language: LanguageCode,
+});
+
+export const ChangeLanguageReq = z.object({ language: LanguageCode });

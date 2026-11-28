@@ -35,6 +35,22 @@ There is no test framework set up yet. `npm install` runs `prisma generate` (pos
 - **Language registry:** `lib/languages.json` plus `lib/languages.ts`. Both are copied verbatim into `caller-hub/src/`, so edit both copies together. `code` is the canonical id; Sarvam STT, Sarvam translation and browser speech each have their own code field (Odia: `od-IN` / `or-IN`). The `calls.languages` JSON shape and `initialCallLanguages()` live in `lib/languages.ts` too.
 - `better-auth` was installed with `--legacy-peer-deps`, because its optional TanStack Start peer conflicts with shadcn's Babel. Use the same flag if npm complains when reinstalling it.
 
+## caller-hub (sibling folder `../caller-hub`)
+
+This is the live-call authority: Express 5 plus zod (schemas in `src/lib/Schemas.ts`). Run it with `npm run dev` (tsx watch, loads `.env`), and type-check with `npm run typecheck`. By default it listens on `127.0.0.1:4000`. Every route except `/health` needs the `x-hub-key` header.
+
+- **Identity headers from Next:**
+  - `x-user-id` is the verified Better Auth id; omit it for guests.
+  - `x-participant-token` is the hub-signed JWT that Next keeps in a cookie.
+- **Routes** (`src/calls/routes.ts`): `POST /calls`, `GET /calls/code/:code`, `GET /calls/:id`, `POST /calls/:id/{join,start,language,end}`.
+- **Code layout:**
+  - `src/calls/service.ts` holds the logic.
+  - `src/calls/repo.ts` holds the SQL.
+  - `src/calls/state.ts` holds the in-memory live-call state.
+- **Rebuilding after a restart:** if the hub restarts (`tsx watch` restarts on every save), a live call is rebuilt from Postgres on the next request.
+- **Room agent:** `src/room/agent.ts` joins each LiveKit room as the hidden `hub` participant and applies the subscription rule with `updateSubscriptions`. Everyone gets everyone's video; each speaker's audio goes only to listeners with the same language.
+- **Identities:** accounts are `u:<userId>`, guests are `g:<uuid>`. Roles come from `calls.host_id` and `call_sub_hosts`, never from LiveKit metadata.
+
 ## This is NOT the Next.js you know
 
 This is Next.js 16.4 / React 19.3. APIs and conventions differ from older versions. **Read the relevant guide in `node_modules/next/dist/docs/` before writing Next.js code**, and follow its deprecation notices. `AGENTS.md` in this directory is rewritten by `next dev`. Don't delete it.
@@ -51,7 +67,7 @@ Notable settings in `next.config.ts` that change runtime behavior:
 - `cn()` comes from the `cn` npm package. `lib/utils.ts` just re-exports it, and some primitives import from `"cn"` directly. Either works.
 - Code highlighting: `lib/highlighter.tsx` holds a lazily created singleton Shiki core highlighter (JS regex engine, github light/dark themes). Each language is loaded on first use, and only the languages listed in its `languages` map are supported. `hooks/use-highlighted-code.ts` adds streaming support: it tokenizes only newly completed lines by carrying the Shiki grammar state forward, and it re-tokenizes just the trailing partial line on each render. `components/ui/code-block.tsx` is the consumer.
 - **Theme:** soft blue and white. The tokens live in `app/globals.css`: `:root` for light mode, `.dark` for a soft navy. `--brand` is the logo ink colour.
-  - The theme is switched by our own code, not `next-themes`. `components/theme/theme-script.tsx` sets the `dark` class before first paint, `use-theme.ts` stores the choice in localStorage under `caller-theme`, and `theme-toggle.tsx` is the switcher.
+  - The theme is switched by our own code, not `next-themes`. `components/theme/theme-script.tsx` sets the `dark` class before first paint (saved choice in localStorage `caller-theme`, else the system setting), and `theme-toggle.tsx` is a light/dark button.
   - The logo is `public/caller-wordmark.png`, a transparent copy of `caller-logo.png`. It's applied as a CSS mask in `components/brand/logo.tsx`, so it takes the `bg-brand` colour in both themes.
 - **Routes:** pages live in the `app/(site)` group, which shares `SiteHeader`.
   - `/` is the landing page, with join-by-code.
