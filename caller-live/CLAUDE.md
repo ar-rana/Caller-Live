@@ -12,9 +12,24 @@ npm run build   # next build
 npm start       # serve production build
 npm run lint    # eslint (flat config: next core-web-vitals + typescript)
 npx tsc --noEmit  # type-check (no dedicated script)
+npm run db:migrate  # prisma migrate dev (creates + applies a migration)
+npm run db:studio   # prisma studio
 ```
 
-There is no test framework set up yet.
+There is no test framework set up yet. `npm install` runs `prisma generate` (postinstall). The generated client in `lib/generated/prisma` is gitignored.
+
+## Database and auth
+
+- **Prisma 7:** the connection URL is in `prisma.config.ts` (loads `.env` via dotenv), not in `schema.prisma`. `lib/prisma.ts` builds the client with the `@prisma/adapter-pg` driver adapter, which Prisma 7 requires. Import the client from `./generated/prisma/client`.
+- This Prisma schema owns **all** tables and migrations in the shared Postgres database. `caller-hub` (sibling folder) talks to the same tables with raw `pg`. Table names are plural (`@@map`): `users`, `sessions`, `accounts`, `verifications`.
+- **Better Auth** with Google sign-in only:
+  - `lib/auth.ts`: server config.
+  - `app/api/auth/[...all]/route.ts`: handler.
+  - `lib/auth-client.ts`: React client.
+  - `lib/session.ts`: `getSession()` / `getUserId()`.
+
+  User ids are Postgres uuids (`generateId: "uuid"`). With `cacheComponents` on, session reads must sit inside `<Suspense>` (see `node_modules/next/dist/docs/01-app/02-guides/authentication-with-cache-components.md`).
+- `better-auth` was installed with `--legacy-peer-deps`, because its optional TanStack Start peer conflicts with shadcn's Babel. Use the same flag if npm complains when reinstalling it.
 
 ## This is NOT the Next.js you know
 
