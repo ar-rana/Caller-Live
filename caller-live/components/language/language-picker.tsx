@@ -13,7 +13,7 @@ import { LANGUAGES, languageLabel, type Language } from "@/lib/languages";
 
 /**
  * Searchable dropdown of every registry language, in native script plus
- * English name ("தமிழ் – Tamil"). Search matches either name or the code.
+ * English name ("தமிழ் – Tamil"). Search matches the start of either name or the code.
  */
 export function LanguagePicker({
   value,
@@ -43,12 +43,13 @@ export function LanguagePicker({
       itemToStringLabel={(language) => languageLabel(language.code)}
       itemToStringValue={(language) => language.code}
       isItemEqualToValue={(a, b) => a.code === b.code}
+      // Match from the start of a name, so "eng" finds English, not B-eng-ali.
       filter={(language, query) => {
         const q = query.trim().toLowerCase();
         if (!q) return true;
         return (
-          language.englishName.toLowerCase().includes(q) ||
-          language.nativeName.toLowerCase().includes(q) ||
+          language.englishName.toLowerCase().startsWith(q) ||
+          language.nativeName.toLowerCase().startsWith(q) ||
           language.code.toLowerCase().startsWith(q)
         );
       }}

@@ -232,10 +232,14 @@ export async function startCall(callId: string, userId: string | null) {
   const call = await loadLiveCall(callId);
   requireHost(call, userId);
   call.startedAt = await repo.markStarted(callId);
-  await call.agent?.send({
-    type: "call_started",
-    startedAt: call.startedAt.toISOString(),
-  });
+  // Room metadata, not a one-off data message: LiveKit gives it to everyone
+  // who joins later and pushes changes, so nobody mid-connect misses it.
+  await livekit.room
+    .updateRoomMetadata(
+      call.livekitRoom,
+      JSON.stringify({ startedAt: call.startedAt.toISOString() }),
+    )
+    .catch(() => {}); // no room yet: joiners get startedAt from /join instead
   return publicInfo(call);
 }
 
@@ -275,8 +279,8 @@ export async function endCall(callId: string, userId: string | null) {
   requireHost(call, userId);
 
   liveCalls.delete(callId);
-  await call.agent?.send({ type: "call_ended" }).catch(() => {});
   await call.agent?.close();
+  // Browsers see this as DisconnectReason.ROOM_DELETED and show the end screen.
   await livekit.room.deleteRoom(call.livekitRoom).catch(() => {});
 
   const summary = (await repo.completeCall(callId))!;

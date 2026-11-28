@@ -2,17 +2,17 @@
 
 import * as React from "react";
 import {
+  AudioTrack,
   isTrackReference,
   LiveKitRoom,
-  RoomAudioRenderer,
   useAudioPlayback,
-  useDataChannel,
   useIsMuted,
   useIsSpeaking,
   useLocalParticipant,
   useLocalParticipantPermissions,
   useParticipantInfo,
   useRoomContext,
+  useRoomInfo,
   useTrackToggle,
   useTracks,
   VideoTrack,
@@ -56,12 +56,7 @@ import type { CallSummary, JoinResult } from "@/lib/hub";
 import { languageLabel } from "@/lib/languages";
 import { cn } from "@/lib/utils";
 
-// The live call screen. The browser connects with autoSubscribe off: it
-// receives exactly the tracks caller-hub subscribes it to (everyone's video,
-// same-language audio). See docs/livekit.md.
-
-/** Messages caller-hub sends over the room's data channel. */
-type HubMessage = { type: "call_started"; startedAt: string } | { type: "call_ended" };
+// Live call screen. autoSubscribe is off: caller-hub decides what we receive (docs/livekit.md).
 
 export function CallRoom({
   join,
@@ -87,21 +82,27 @@ export function CallRoom({
       className="flex w-full flex-1 flex-col gap-4"
     >
       <CallStage join={join} onEnded={onEnded} />
-      <RoomAudioRenderer />
+      <CallAudio />
     </LiveKitRoom>
   );
 }
 
+// Plays remote audio that has arrived. RoomAudioRenderer skipped tracks that
+// existed before we joined (autoSubscribe off), so late joiners heard nothing.
+function CallAudio() {
+  const tracks = useTracks([Track.Source.Microphone, Track.Source.ScreenShareAudio], { onlySubscribed: false });
+  return tracks
+    .filter((trackRef) => !trackRef.participant.isLocal && trackRef.publication.track)
+    .map((trackRef) => <AudioTrack key={trackRef.publication.trackSid} trackRef={trackRef} />);
+}
+
 function CallStage({ join, onEnded }: { join: JoinResult; onEnded: (summary?: CallSummary) => void }) {
-  const [startedAt, setStartedAt] = React.useState(join.call.startedAt);
+  // startedAt comes from room metadata (set by the hub on Start), else the join response.
+  const { metadata: roomMetadata } = useRoomInfo();
+  const [localStartedAt, setStartedAt] = React.useState(join.call.startedAt);
+  const startedAt = parseJson<{ startedAt?: string }>(roomMetadata).startedAt ?? localStartedAt;
   const { localParticipant } = useLocalParticipant();
   const language = parseLanguage(localParticipant.metadata);
-
-  useDataChannel((message) => {
-    const data = JSON.parse(new TextDecoder().decode(message.payload)) as HubMessage;
-    if (data.type === "call_started") setStartedAt(data.startedAt);
-    if (data.type === "call_ended") onEnded();
-  });
 
   // Participants wait until the host starts; host and sub-hosts see the room.
   const waiting = !startedAt && join.role === "participant";
@@ -220,8 +221,7 @@ function AudioPlaybackAlert() {
 }
 
 function ParticipantGrid() {
-  // onlySubscribed: false so everyone gets a tile, even before the hub has
-  // subscribed us to their video.
+  // onlySubscribed: false so everyone gets a tile before their video arrives.
   const tracks = useTracks(
     [
       { source: Track.Source.Camera, withPlaceholder: true },
@@ -332,11 +332,16 @@ function MediaToggle({
   );
 }
 
+/** caller-hub's JSON metadata (participant or room); {} if missing or invalid. */
+function parseJson<T>(metadata: string | undefined): Partial<T> {
+  try {
+    return JSON.parse(metadata || "{}");
+  } catch {
+    return {};
+  }
+}
+
 /** Language from the participant metadata that caller-hub sets. */
 function parseLanguage(metadata: string | undefined): string | null {
-  try {
-    return (JSON.parse(metadata || "{}") as { language?: string }).language ?? null;
-  } catch {
-    return null;
-  }
+  return parseJson<{ language: string }>(metadata).language ?? null;
 }

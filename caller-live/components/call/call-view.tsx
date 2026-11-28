@@ -21,9 +21,8 @@ type Stage =
 export function CallView({ call, signedInName }: { call: CallInfo; signedInName: string | null }) {
   const [stage, setStage] = React.useState<Stage>({ kind: "lobby" });
 
-  // Several signals can report the end (data message, room deleted, host's
-  // own action); keep whichever summary arrived. A disconnect after the end
-  // (unmounting the room) must not send people back to the lobby.
+  // The end can be reported twice (room deleted + host's End); keep the summary.
+  // A disconnect after the end must not send people back to the lobby.
   const onEnded = React.useCallback((summary?: CallSummary) => {
     setStage((s) => ({ kind: "ended", summary: summary ?? (s.kind === "ended" ? s.summary : undefined) }));
   }, []);

@@ -44,13 +44,6 @@ export class RoomAgent {
     return this.room.isConnected;
   }
 
-  /** Sends a JSON message to everyone in the room. */
-  async send(message: unknown) {
-    await this.room.localParticipant?.publishData(new TextEncoder().encode(JSON.stringify(message)), {
-      reliable: true,
-    });
-  }
-
   close() {
     return this.room.disconnect().catch(() => {});
   }
