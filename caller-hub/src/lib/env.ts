@@ -14,4 +14,7 @@ export const env = {
   livekitApiSecret: required("LIVEKIT_API_SECRET"),
   hubInternalKey: required("HUB_INTERNAL_KEY"),
   hubJwtSecret: required("HUB_JWT_SECRET"),
+  sarvamApiKey: required("SARVAM_API_KEY"),
+  azureTranslatorKey: required("AZURE_TRANSLATOR_KEY"),
+  azureTranslatorRegion: required("AZURE_TRANSLATOR_REGION"),
 };

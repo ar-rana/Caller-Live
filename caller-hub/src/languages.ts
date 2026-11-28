@@ -8,7 +8,8 @@
 // - code:          canonical id used everywhere (DB keys, messages, URLs).
 // - sttCode:       language_code for Sarvam Realtime Streaming STT
 //                  (Odia is "or-IN" on that endpoint).
-// - translateCode: source/target code for Sarvam text translation.
+// - translateCode: target code for Azure Translator (e.g. "gom" for Konkani,
+//                  "or" for Odia). All 23 checked against Azure's /languages list.
 // - speechLang:    BCP-47 tag used to find a browser speechSynthesis voice.
 //                  Voice availability is checked at runtime, not stored here.
 // - stt/translate: whether the language is enabled for that stage. All are

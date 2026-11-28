@@ -1,6 +1,12 @@
 {
   "version": 1,
   "skills": {
+    "dubbing": {
+      "source": "sarvamai/skills",
+      "sourceType": "github",
+      "skillPath": "dubbing/SKILL.md",
+      "computedHash": "edc3f692a9b5be836383d38f7cd51da704d1c53220eb6094f4864e477fee2741"
+    },
     "prisma-cli": {
       "source": "prisma/skills",
       "sourceType": "github",
@@ -78,6 +84,12 @@
       "sourceType": "github",
       "skillPath": "skills/shadcn/SKILL.md",
       "computedHash": "7859e9a064940a1a0010c992b63e4633c4f5f39ed367a23c16f24029816b1703"
+    },
+    "speech-to-text": {
+      "source": "sarvamai/skills",
+      "sourceType": "github",
+      "skillPath": "speech-to-text/SKILL.md",
+      "computedHash": "b5d04d1874f2730e4be816e93685e25a3b22d4d42af1f45919e354d6635826be"
     }
   }
 }
