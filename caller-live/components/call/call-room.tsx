@@ -20,6 +20,7 @@ import {
 } from "@livekit/components-react";
 import { DisconnectReason, Track } from "livekit-client";
 import {
+  CaptionsOffIcon,
   ClockIcon,
   LogOutIcon,
   MicIcon,
@@ -50,6 +51,7 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
+import { Subtitles } from "@/components/call/subtitles";
 import { endCall, startCall } from "@/actions/calls";
 import { initials } from "@/lib/format";
 import type { CallSummary, JoinResult } from "@/lib/hub";
@@ -99,8 +101,9 @@ function CallAudio() {
 function CallStage({ join, onEnded }: { join: JoinResult; onEnded: (summary?: CallSummary) => void }) {
   // startedAt comes from room metadata (set by the hub on Start), else the join response.
   const { metadata: roomMetadata } = useRoomInfo();
+  const room = parseJson<{ startedAt: string | null; sttIssue: string | null }>(roomMetadata);
   const [localStartedAt, setStartedAt] = React.useState(join.call.startedAt);
-  const startedAt = parseJson<{ startedAt?: string }>(roomMetadata).startedAt ?? localStartedAt;
+  const startedAt = room.startedAt ?? localStartedAt;
   const { localParticipant } = useLocalParticipant();
   const language = parseLanguage(localParticipant.metadata);
 
@@ -123,6 +126,13 @@ function CallStage({ join, onEnded }: { join: JoinResult; onEnded: (summary?: Ca
       </header>
 
       <AudioPlaybackAlert />
+      {room.sttIssue && (
+        <Alert variant="destructive">
+          <CaptionsOffIcon />
+          <AlertTitle>Subtitles and translation are paused</AlertTitle>
+          <AlertDescription>{room.sttIssue}</AlertDescription>
+        </Alert>
+      )}
 
       {waiting ? (
         <Empty className="flex-1 border">
@@ -135,7 +145,10 @@ function CallStage({ join, onEnded }: { join: JoinResult; onEnded: (summary?: Ca
           </EmptyHeader>
         </Empty>
       ) : (
-        <ParticipantGrid />
+        <>
+          <ParticipantGrid />
+          <Subtitles language={language} />
+        </>
       )}
 
       <ControlBar />
