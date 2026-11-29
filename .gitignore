@@ -1,0 +1,4 @@
+# Docker Compose keys (the template .env.example is committed)
+.env
+.env.*
+!.env.example

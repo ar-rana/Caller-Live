@@ -52,7 +52,7 @@ This is the live-call authority: Express 5 plus zod (schemas in `src/lib/Schemas
   - `src/calls/state.ts` holds the in-memory live-call state.
 - **Rebuilding after a restart:** if the hub restarts (`tsx watch` restarts on every save), a live call is rebuilt from Postgres on the next request.
 - **Speech and translation providers (`src/core/`):** each folder's `index.ts` holds a provider-neutral interface and exports the provider in use.
-  - `core/STT` exports `stt`, currently Sarvam Realtime (Saaras v4, `transcribe`, `language_code: "auto"`). Call `stt.open(handlers)`, then `sendAudio()` with 16 kHz mono PCM16 and finally `close()`. The hub opens one per unmuted stretch (closed on mute or leave). It opens the socket on first audio and batches audio into roughly 100 ms chunks.
+  - `core/STT` exports `stt`, currently Sarvam Realtime (Saaras v4, `transcribe`, `language_code: "auto"`). Call `stt.open(handlers)`, then `sendAudio()` with 16 kHz mono PCM16 and finally `close()`. The hub opens one per unmuted stretch (closed on mute or leave). It opens the socket on first audio and batches audio into roughly 100 ms chunks. The hub runs with `--no-experimental-websocket` (Dockerfile CMD and npm scripts): on Node 22+ the Sarvam SDK otherwise picks the built-in WebSocket, which drops the `Api-Subscription-Key` header, so every key is "rejected". Keep that flag.
   - `core/translate` exports `translator`, currently Azure Translator v3, global endpoint, source auto-detected. `translate(text, targets)` takes registry codes and maps them to Azure codes through `translateCode`.
   - To switch provider, change the export in `index.ts`.
 - **Speech pipeline (`src/calls/speech.ts`):** the room agent subscribes the hub to every mic and passes 16 kHz frames to `onSpeakerAudio`. There's one STT stream per unmuted speaker, held in `call.streams` and closed by the agent's `onMicStopped` on mute or leave. Each final goes three places:
@@ -87,6 +87,7 @@ Notable settings in `next.config.ts` that change runtime behavior:
   - `/login` is Google sign-in and takes a `?next=` return path.
   - `/dashboard` requires sign-in. `proxy.ts` does a quick cookie check, and `requireUser()` does the real check.
   - `/live/[id]` is the pre-join lobby and is open to guests.
+  - `/api/hub/health` pings the hub's `/health`. The host's and sub-hosts' call screens call it every 55 s, so Azure Container Apps doesn't scale the apps to zero mid-call.
   - `/api/calls/[id]/transcript[?lang=]` is the host-only `.txt` download. On `/dashboard`, ended calls in Recent calls open a dialog (`components/dashboard/ended-call-item.tsx`) with per-language downloads.
 - **Session reads:** anything that reads the session (`getSession`, `requireUser`) must render inside `<Suspense>`, because `cacheComponents` is on.
 - **Shared UI:** `LanguagePicker` (`components/language/`) is the single searchable language combobox, used for both the host's speaking language and participants' "Listen in" language.
