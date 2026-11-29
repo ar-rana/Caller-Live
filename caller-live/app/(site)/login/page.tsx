@@ -46,5 +46,7 @@ async function SignInAction({
 }) {
   const next = safeRedirectPath((await searchParams).next);
   if (await getSession()) redirect(next);
-  return <GoogleSignInButton callbackURL={next} />;
+  // The app runs without keys (e.g. docker compose with no .env); the button then shows "key not set".
+  const configured = !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET;
+  return <GoogleSignInButton callbackURL={next} configured={configured} />;
 }

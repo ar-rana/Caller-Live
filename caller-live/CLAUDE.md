@@ -6,6 +6,8 @@ Caller Live ("No language left behind.") is a live-call translation/transcriptio
 
 ## Commands
 
+**The app is run with Docker Compose** from the repo root: `docker compose up --build` (web on :3000, hub internal, Postgres with migrations applied by the web container on start). It must start with no `.env` and no API keys; anything needing a missing key shows "… key not set" (a toast, or the in-call banner for Sarvam). Never make a key required at startup. Root `.env.example` lists every compose variable.
+
 ```bash
 npm run dev     # next dev (Turbopack)
 npm run build   # next build

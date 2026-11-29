@@ -2,10 +2,12 @@ import { AccessToken, LiveKitAPI, TrackSource } from "livekit-server-sdk";
 import { env } from "./env.js";
 import type { Role } from "../calls/state.js";
 
+// Placeholders when the keys aren't set: the SDK throws on empty values, and
+// joinCall reports the missing keys before anything uses this.
 export const livekit = new LiveKitAPI({
-  host: env.livekitUrl.replace(/^ws/, "http"), // wss://x -> https://x
-  apiKey: env.livekitApiKey,
-  secret: env.livekitApiSecret,
+  host: env.livekitUrl.replace(/^ws/, "http") || "http://livekit-not-configured", // wss://x -> https://x
+  apiKey: env.livekitApiKey || "not-configured",
+  secret: env.livekitApiSecret || "not-configured",
 });
 
 /**

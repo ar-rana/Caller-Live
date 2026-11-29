@@ -194,6 +194,12 @@ export async function joinCall(
   input: z.infer<typeof JoinCallReq>,
 ) {
   const call = await loadLiveCall(callId);
+  if (!env.livekitUrl || !env.livekitApiKey || !env.livekitApiSecret)
+    throw new HttpError(
+      503,
+      "livekit_not_configured",
+      "LiveKit key not set",
+    );
 
   // Accounts are "u:<userId>" on every device. Guests keep the identity from
   // their participant token, or get a new one.

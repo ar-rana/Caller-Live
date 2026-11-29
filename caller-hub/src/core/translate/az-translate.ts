@@ -14,6 +14,7 @@ interface AzureResult {
 
 export const azureTranslator: Translator = {
   async translate(text, targets) {
+    if (!env.azureTranslatorKey) throw new Error("Azure Translator key not set");
     // Our codes -> Azure codes, skipping languages without translation.
     const ours: string[] = [];
     const azure: string[] = [];

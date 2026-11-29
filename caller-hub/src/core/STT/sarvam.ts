@@ -120,6 +120,8 @@ class SarvamStream implements SttStream {
   }
 
   private async connect() {
+    if (!env.sarvamApiKey)
+      return this.fail(new SttError("auth", "Sarvam key not set"));
     this.connecting = true;
     let socket: Socket;
     try {

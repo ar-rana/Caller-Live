@@ -1,5 +1,5 @@
 import express from "express";
-import { env } from "./lib/env.js";
+import { env, missingCloudKeys } from "./lib/env.js";
 import { errorHandler, requireInternalKey } from "./lib/http.js";
 import { callsRouter } from "./calls/routes.js";
 
@@ -23,4 +23,6 @@ app.use(errorHandler);
 
 app.listen(env.port, env.host, () => {
   console.log(`[hub] listening on http://${env.host}:${env.port}`);
+  if (missingCloudKeys.length)
+    console.warn(`[hub] not set: ${missingCloudKeys.join(", ")}. Calls or subtitles that need them won't work.`);
 });
