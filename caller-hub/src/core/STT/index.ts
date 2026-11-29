@@ -24,7 +24,7 @@ export interface SttHandlers {
 }
 
 export interface SttStream {
-  // Mono 16-bit PCM at `sampleRate`, only while unmuted
+  // Raw 16-bit mono audio at `sampleRate`, only while unmuted
   sendAudio(pcm: Int16Array): void;
   close(): void;
 }

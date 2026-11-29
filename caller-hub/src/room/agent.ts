@@ -22,7 +22,7 @@ import type { LiveCall } from "../calls/state.js";
 export interface RoomAgentHooks {
   onParticipantConnected(participant: RemoteParticipant): void;
   onParticipantDisconnected(participant: RemoteParticipant): void;
-  onAudio(identity: string, pcm: Int16Array): void; // mono PCM16 @ stt.sampleRate
+  onAudio(identity: string, pcm: Int16Array): void; // raw 16-bit mono audio @ stt.sampleRate
   onMicStopped(identity: string): void;
 }
 

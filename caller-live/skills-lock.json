@@ -90,6 +90,12 @@
       "sourceType": "github",
       "skillPath": "speech-to-text/SKILL.md",
       "computedHash": "b5d04d1874f2730e4be816e93685e25a3b22d4d42af1f45919e354d6635826be"
+    },
+    "text-to-speech": {
+      "source": "sarvamai/skills",
+      "sourceType": "github",
+      "skillPath": "text-to-speech/SKILL.md",
+      "computedHash": "a6845bdd23a8b30e0dcf48b81f8108035d3ebf0b454902005d53346e28529ad6"
     }
   }
 }

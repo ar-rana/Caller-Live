@@ -1,5 +1,6 @@
-import { SarvamAIClient } from "sarvamai";
+import type { SarvamAIClient } from "sarvamai";
 import { env } from "../../lib/env.js";
+import { sarvam, sarvamFailure } from "../../lib/sarvam-helper.js";
 import { fromSttCode } from "../../languages.js";
 import {
   SttError,
@@ -21,34 +22,13 @@ type Socket = Awaited<
   ReturnType<SarvamAIClient["speechToTextRealtimeStreaming"]["connect"]>
 >;
 
-// check if the sarvam-credits are over
 function classify(text: string): SttError | null {
-  if (/\b429\b|rate.?limit/i.test(text))
-    return new SttError(
-      "rate_limit",
-      "Sarvam rate limit reached - try again shortly",
-    );
-  if (/\b402\b|credit|quota|insufficient|balance/i.test(text))
-    return new SttError(
-      "credits",
-      "Sarvam credits consumed - new credits required",
-    );
-  if (
-    /\b40[13]\b|invalid_subscription_key|api.?key|unauthori[sz]ed|forbidden/i.test(
-      text,
-    )
-  )
-    return new SttError(
-      "auth",
-      "Sarvam API key rejected - check SARVAM_API_KEY",
-    );
-  return null;
+  const known = sarvamFailure(text);
+  return known && new SttError(known.reason, known.message);
 }
 
 const unavailable = (detail: string) =>
   new SttError("unavailable", `Sarvam speech-to-text unavailable (${detail})`);
-
-const client = new SarvamAIClient({ apiSubscriptionKey: env.sarvamApiKey });
 
 export const sarvamStt: SpeechToText = {
   sampleRate: SAMPLE_RATE,
@@ -125,7 +105,7 @@ class SarvamStream implements SttStream {
     this.connecting = true;
     let socket: Socket;
     try {
-      socket = await client.speechToTextRealtimeStreaming.connect({
+      socket = await sarvam.speechToTextRealtimeStreaming.connect({
         "Api-Subscription-Key": env.sarvamApiKey,
         model: "saaras:v4",
         mode: "transcribe",
