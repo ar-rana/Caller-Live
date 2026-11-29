@@ -1,0 +1,66 @@
+# Caller Live: web (Next.js) + caller-hub + Postgres. LiveKit, Sarvam and
+# Azure Translator are cloud services; their keys go in .env (copy .env.example).
+# Every key is optional: without them the site still opens, and calls,
+# subtitles or sign-in say which key is missing when used.
+#   docker compose up --build    ->  http://localhost:3000
+
+name: caller-live
+
+x-database-url: &database-url postgresql://caller:${POSTGRES_PASSWORD:-caller}@postgres:5432/caller
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: caller
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-caller}
+      POSTGRES_DB: caller
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U caller -d caller"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  hub:
+    build: ./caller-hub
+    # No published port: only the web container talks to the hub.
+    environment:
+      DATABASE_URL: *database-url
+      PORT: 4000
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      AZURE_TRANSLATOR_KEY: ${AZURE_TRANSLATOR_KEY:-}
+      AZURE_TRANSLATOR_REGION: ${AZURE_TRANSLATOR_REGION:-centralindia}
+      HUB_INTERNAL_KEY: ${HUB_INTERNAL_KEY:-local-demo-hub-key-change-me}
+      HUB_JWT_SECRET: ${HUB_JWT_SECRET:-local-demo-jwt-secret-change-me}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build: ./caller-live
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: *database-url
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-demo-auth-secret-change-me-0123456789}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      HUB_URL: http://hub:4000
+      HUB_INTERNAL_KEY: ${HUB_INTERNAL_KEY:-local-demo-hub-key-change-me}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      hub:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  pgdata:
