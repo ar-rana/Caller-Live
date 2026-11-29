@@ -60,6 +60,21 @@ export function hubToken(room: string) {
   return token.toJwt();
 }
 
+/** Room metadata every browser reads (LiveKit sends it on join and on change). */
+export function setRoomMetadata(call: {
+  livekitRoom: string;
+  startedAt: Date | null;
+  sttIssue: string | null;
+}) {
+  const metadata = {
+    startedAt: call.startedAt?.toISOString() ?? null,
+    sttIssue: call.sttIssue,
+  };
+  return livekit.room
+    .updateRoomMetadata(call.livekitRoom, JSON.stringify(metadata))
+    .catch(() => {}); // no room yet
+}
+
 // create room
 export function ensureRoom(room: string, maxParticipants: number) {
   return livekit.room.createRoom({

@@ -1,3 +1,4 @@
+import type { SttStream } from "../core/STT/index.js";
 import type { RoomAgent } from "../room/agent.js";
 
 // In-memory state of live calls. Rebuilt from Postgres + the LiveKit room
@@ -8,6 +9,7 @@ export type Role = "host" | "subhost" | "participant";
 /** Someone connected to the LiveKit room. */
 export interface Participant {
   sid: string;
+  name: string;
   role: Role;
   /** Declared language: what they hear in and speak in. */
   language: string;
@@ -31,6 +33,12 @@ export interface LiveCall {
   activeLanguages: Set<string>;
   peakParticipants: number;
   agent: RoomAgent | null;
+  /** One speech-to-text stream per speaker, by identity. */
+  streams: Map<string, SttStream>;
+  /** Transcript lines not yet written to the DB, by language. */
+  transcriptLines: Map<string, string[]>;
+  /** User-facing speech-to-text problem (e.g. Sarvam credits), shown as a banner. */
+  sttIssue: string | null;
 }
 
 export const liveCalls = new Map<string, LiveCall>();

@@ -97,6 +97,17 @@ export async function setLanguageActive(
   );
 }
 
+/** Appends lines to activeLanguages[code].transcript (newline-separated). */
+export async function appendTranscript(callId: string, code: string, text: string) {
+  await pool.query(
+    `UPDATE calls
+        SET languages = jsonb_set(languages, ARRAY['activeLanguages', $2, 'transcript'],
+              to_jsonb(COALESCE(languages #>> ARRAY['activeLanguages', $2, 'transcript'] || E'\\n', '') || $3::text))
+      WHERE id = $1`,
+    [callId, code, text],
+  );
+}
+
 export async function incrementTotalParticipants(callId: string) {
   await pool.query(
     `UPDATE calls SET total_participants = total_participants + 1 WHERE id = $1`,

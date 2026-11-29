@@ -7,6 +7,7 @@ import {
   browserToken,
   ensureRoom,
   livekit,
+  setRoomMetadata,
   type ParticipantMetadata,
 } from "../lib/livekit.js";
 import type { JoinCallReq, NewCallReq } from "../lib/Schemas.js";
@@ -14,6 +15,7 @@ import { signParticipantToken, verifyParticipantToken } from "../lib/tokens.js";
 import { initialCallLanguages } from "../languages.js";
 import { RoomAgent } from "../room/agent.js";
 import * as repo from "./repo.js";
+import { closeSpeaker, endSpeech, onSpeakerAudio } from "./speech.js";
 import { liveCalls, roleOf, type LiveCall } from "./state.js";
 
 // Permission checks use the user id Next verified plus the database, never
@@ -47,6 +49,9 @@ async function loadLiveCall(callId: string): Promise<LiveCall> {
     activeLanguages: new Set([row.host_language]),
     peakParticipants: 0,
     agent: null,
+    streams: new Map(),
+    transcriptLines: new Map(),
+    sttIssue: null,
   };
   liveCalls.set(callId, call);
   return call;
@@ -60,6 +65,8 @@ async function ensureAgent(call: LiveCall) {
   const agent = new RoomAgent(call, {
     onParticipantConnected: (p) => onConnected(call, p),
     onParticipantDisconnected: (p) => onDisconnected(call, p),
+    onAudio: (identity, pcm) => onSpeakerAudio(call, identity, pcm),
+    onMicStopped: (identity) => closeSpeaker(call, identity),
   });
   await agent.connect();
   call.agent = agent;
@@ -77,6 +84,7 @@ function onConnected(call: LiveCall, p: RemoteParticipant) {
   const userId = p.identity.startsWith("u:") ? p.identity.slice(2) : null;
   call.participants.set(p.identity, {
     sid: p.sid ?? "",
+    name: p.name || "Guest",
     role: roleOf(call, userId),
     language: metadata.language ?? call.hostLanguage,
   });
@@ -232,14 +240,8 @@ export async function startCall(callId: string, userId: string | null) {
   const call = await loadLiveCall(callId);
   requireHost(call, userId);
   call.startedAt = await repo.markStarted(callId);
-  // Room metadata, not a one-off data message: LiveKit gives it to everyone
-  // who joins later and pushes changes, so nobody mid-connect misses it.
-  await livekit.room
-    .updateRoomMetadata(
-      call.livekitRoom,
-      JSON.stringify({ startedAt: call.startedAt.toISOString() }),
-    )
-    .catch(() => {}); // no room yet: joiners get startedAt from /join instead
+  // Room metadata, not a one-off message, so people still connecting don't miss it.
+  await setRoomMetadata(call);
   return publicInfo(call);
 }
 
@@ -278,6 +280,7 @@ export async function endCall(callId: string, userId: string | null) {
   const call = await loadLiveCall(callId);
   requireHost(call, userId);
 
+  await endSpeech(call);
   liveCalls.delete(callId);
   await call.agent?.close();
   // Browsers see this as DisconnectReason.ROOM_DELETED and show the end screen.

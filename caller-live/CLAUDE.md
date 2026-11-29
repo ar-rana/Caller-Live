@@ -50,9 +50,15 @@ This is the live-call authority: Express 5 plus zod (schemas in `src/lib/Schemas
   - `src/calls/state.ts` holds the in-memory live-call state.
 - **Rebuilding after a restart:** if the hub restarts (`tsx watch` restarts on every save), a live call is rebuilt from Postgres on the next request.
 - **Speech and translation providers (`src/core/`):** each folder's `index.ts` holds a provider-neutral interface and exports the provider in use.
-  - `core/STT` exports `stt`, currently Sarvam Realtime (Saaras v4, `transcribe`, `language_code: "auto"`). Call `stt.open(handlers)` once per speaker, then `sendAudio()` with 16 kHz mono PCM16 and finally `close()`. It opens the socket lazily, batches audio into roughly 100 ms chunks and closes after 30 s idle.
+  - `core/STT` exports `stt`, currently Sarvam Realtime (Saaras v4, `transcribe`, `language_code: "auto"`). Call `stt.open(handlers)`, then `sendAudio()` with 16 kHz mono PCM16 and finally `close()`. The hub opens one per unmuted stretch (closed on mute or leave). It opens the socket on first audio and batches audio into roughly 100 ms chunks.
   - `core/translate` exports `translator`, currently Azure Translator v3, global endpoint, source auto-detected. `translate(text, targets)` takes registry codes and maps them to Azure codes through `translateCode`.
   - To switch provider, change the export in `index.ts`.
+- **Speech pipeline (`src/calls/speech.ts`):** the room agent subscribes the hub to every mic and passes 16 kHz frames to `onSpeakerAudio`. There's one STT stream per unmuted speaker, held in `call.streams` and closed by the agent's `onMicStopped` on mute or leave. Each final goes three places:
+  - the transcript buffer, written to the DB every 5 s and at call end;
+  - one translation call for the other languages;
+  - `agent.send("subtitle", …)` to each language's listeners only.
+
+  A user-facing `SttError` goes into the room metadata (`sttIssue`) and is shown as a banner by `components/call/call-room.tsx`. Subtitles and the read-aloud queue live in `components/call/subtitles.tsx`.
 - **Room agent:** `src/room/agent.ts` joins each LiveKit room as the hidden `hub` participant and applies the subscription rule with `updateSubscriptions`. Everyone gets everyone's video; each speaker's audio goes only to listeners with the same language.
 - **Identities:** accounts are `u:<userId>`, guests are `g:<uuid>`. Roles come from `calls.host_id` and `call_sub_hosts`, never from LiveKit metadata.
 

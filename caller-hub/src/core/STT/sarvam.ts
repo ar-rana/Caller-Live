@@ -9,12 +9,11 @@ import {
 } from "./index.js";
 
 // Sarvam Realtime Streaming, Saaras v4, transcribe, language auto-detect.
-// The socket opens on first audio and closes after IDLE_CLOSE_MS without audio.
+// One stream per unmuted stretch: the socket opens on first audio and closes on close().
 
 const SAMPLE_RATE = 16_000;
 const CHUNK_SAMPLES = SAMPLE_RATE / 10; // send ~100 ms per message
 const SILENCE_MS = 600; // pause that ends an utterance (Sarvam default 1000); tune in testing
-const IDLE_CLOSE_MS = 15_000;
 const MAX_PENDING_CHUNKS = 50; // ~5 s of audio kept while the socket connects
 const END_GRACE_MS = 2_000; // time for the last final to arrive after "end"
 
@@ -63,7 +62,6 @@ class SarvamStream implements SttStream {
   private pending: string[] = []; // base64 chunks waiting for the socket to open
   private samples: Int16Array[] = []; // audio waiting to fill one chunk
   private sampleCount = 0;
-  private idleTimer: NodeJS.Timeout | null = null;
   private closed = false;
 
   constructor(
@@ -76,14 +74,18 @@ class SarvamStream implements SttStream {
     this.samples.push(pcm);
     this.sampleCount += pcm.length;
     if (this.sampleCount >= CHUNK_SAMPLES) this.sendChunk();
-
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    this.idleTimer = setTimeout(() => this.endSession(), IDLE_CLOSE_MS);
   }
 
+  /** Flushes the last utterance ("end"), then closes the socket after a short grace. */
   close() {
+    if (this.closed) return;
+    if (this.sampleCount && this.socket?.readyState === 1) this.sendChunk();
     this.closed = true;
-    this.endSession();
+    const socket = this.socket;
+    this.socket = null;
+    if (!socket) return;
+    if (socket.readyState === 1) socket.sendRealtimeEnd({ event: "end" });
+    setTimeout(() => socket.close(), END_GRACE_MS);
   }
 
   /** Stops for good (no retries burning quota) and reports once. */
@@ -184,21 +186,5 @@ class SarvamStream implements SttStream {
         socket.sendRealtimeAudioInput({ event: "audio_input", audio });
       this.pending = [];
     });
-  }
-
-  /** Ends the Sarvam session: flush the last utterance, then close the socket. */
-  private endSession() {
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    this.idleTimer = null;
-    if (this.sampleCount && this.socket?.readyState === 1) this.sendChunk();
-    this.samples = [];
-    this.sampleCount = 0;
-    this.pending = [];
-
-    const socket = this.socket;
-    this.socket = null; // the next sendAudio opens a fresh session
-    if (!socket) return;
-    if (socket.readyState === 1) socket.sendRealtimeEnd({ event: "end" });
-    setTimeout(() => socket.close(), END_GRACE_MS);
   }
 }
