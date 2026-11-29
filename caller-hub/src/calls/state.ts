@@ -24,6 +24,7 @@ export interface LiveCall {
   maxParticipants: number;
   allowParticipantUnmute: boolean;
   startedAt: Date | null;
+  createdAt: Date;
   subHostIds: Set<string>;
   /** Connected participants, by LiveKit identity. */
   participants: Map<string, Participant>;

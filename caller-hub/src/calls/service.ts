@@ -43,6 +43,7 @@ export async function loadLiveCall(callId: string): Promise<LiveCall> {
     maxParticipants: row.max_participants,
     allowParticipantUnmute: row.allow_participant_unmute,
     startedAt: row.started_at,
+    createdAt: row.created_at,
     subHostIds: new Set(await repo.findSubHostIds(callId)),
     participants: new Map(),
     seenIdentities: new Set(),
@@ -76,9 +77,13 @@ async function ensureAgent(call: LiveCall) {
 // --- Room events -------------------------------------------------------------
 
 function onConnected(call: LiveCall, p: RemoteParticipant) {
+  clearTimeout(emptyTimers.get(call.id)); // someone is back: stay in the room
+  emptyTimers.delete(call.id);
   // A removed person reusing their old LiveKit token.
   if (call.removed.has(p.identity))
-    return void livekit.room.removeParticipant(call.livekitRoom, p.identity).catch(() => {});
+    return void livekit.room
+      .removeParticipant(call.livekitRoom, p.identity)
+      .catch(() => {});
   // Language comes from the metadata the hub put in the token (or set later
   // with updateParticipant); browsers can't change it. Role from the DB.
   let metadata: Partial<ParticipantMetadata> = {};
@@ -100,6 +105,26 @@ function onDisconnected(call: LiveCall, p: RemoteParticipant) {
   if (call.participants.get(p.identity)?.sid !== p.sid) return;
   call.participants.delete(p.identity);
   void afterMembershipChange(call);
+  if (!call.participants.size) leaveWhenEmpty(call);
+}
+
+// When everyone has left, the hub leaves too after EMPTY_LEAVE_MS.
+// LiveKit deletes the empty room itself in 20 secs
+const EMPTY_LEAVE_MS = 2 * 60_000;
+const emptyTimers = new Map<string, NodeJS.Timeout>();
+
+function leaveWhenEmpty(call: LiveCall) {
+  clearTimeout(emptyTimers.get(call.id));
+  const timer = setTimeout(() => {
+    emptyTimers.delete(call.id);
+    if (call.participants.size || liveCalls.get(call.id) !== call) return;
+    const agent = call.agent;
+    call.agent = null;
+    void endSpeech(call); // saves the transcript so far
+    void agent?.close();
+    console.log(`[call ${call.id}] everyone left: hub left the room`);
+  }, EMPTY_LEAVE_MS);
+  emptyTimers.set(call.id, timer.unref());
 }
 
 async function afterMembershipChange(call: LiveCall) {
@@ -194,12 +219,11 @@ export async function joinCall(
   input: z.infer<typeof JoinCallReq>,
 ) {
   const call = await loadLiveCall(callId);
+  // Past the time limit but not yet closed by the 30 s check.
+  if (Date.now() - call.createdAt.getTime() >= CALL_LIMIT_MINUTES * 60_000)
+    throw new HttpError(410, "call_ended", "This call has ended.");
   if (!env.livekitUrl || !env.livekitApiKey || !env.livekitApiSecret)
-    throw new HttpError(
-      503,
-      "livekit_not_configured",
-      "LiveKit key not set",
-    );
+    throw new HttpError(503, "livekit_not_configured", "LiveKit key not set");
 
   // Accounts are "u:<userId>" on every device. Guests keep the identity from
   // their participant token, or get a new one.
@@ -292,16 +316,45 @@ export async function endCall(callId: string, userId: string | null) {
   const call = await loadLiveCall(callId);
   requireHost(call, userId);
 
-  await endSpeech(call);
-  liveCalls.delete(callId);
-  await call.agent?.close();
-  // Browsers see this as DisconnectReason.ROOM_DELETED and show the end screen.
-  await livekit.room.deleteRoom(call.livekitRoom).catch(() => {});
-
-  const summary = (await repo.completeCall(callId))!;
+  const summary = (await finishCall(call))!;
   return {
     durationSeconds: summary.duration_seconds,
     totalParticipants: summary.total_participants,
     usedLanguages: summary.used_languages,
   };
 }
+
+// Shared by End call and the time limit: save the transcript, close the room, mark it completed.
+async function finishCall(call: LiveCall) {
+  await endSpeech(call);
+  liveCalls.delete(call.id);
+  await call.agent?.close();
+  // Browsers see this as DisconnectReason.ROOM_DELETED and show the end screen.
+  await livekit.room.deleteRoom(call.livekitRoom).catch(() => {});
+  return repo.completeCall(call.id);
+}
+
+// Demo limit: every call ends 30 minutes after it was created, whoever is in it,
+// so a call nobody ends can't keep a LiveKit room (and its billed minutes) open.
+// Reads the database, so it also closes calls this process forgot after a restart.
+const CALL_LIMIT_MINUTES = 30;
+
+async function endExpiredCalls() {
+  for (const { id, livekit_room } of await repo.findExpiredCalls(
+    CALL_LIMIT_MINUTES,
+  )) {
+    const call = liveCalls.get(id);
+    if (call) await finishCall(call);
+    else {
+      await livekit.room.deleteRoom(livekit_room).catch(() => {});
+      await repo.completeCall(id);
+    }
+    console.log(`[call ${id}] ended: ${CALL_LIMIT_MINUTES}-minute limit`);
+  }
+}
+
+setInterval(() => {
+  endExpiredCalls().catch((error) =>
+    console.error("[calls] time limit check failed:", error),
+  );
+}, 80_000).unref();

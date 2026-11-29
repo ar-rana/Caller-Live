@@ -16,10 +16,11 @@ export interface CallRow {
   allow_participant_unmute: boolean;
   livekit_room: string;
   started_at: Date | null;
+  created_at: Date;
 }
 
 const CALL_COLUMNS = `id, join_code, title, status, host_id, host_language, max_participants,
-  allow_participant_unmute, livekit_room, started_at`;
+  allow_participant_unmute, livekit_room, started_at, created_at`;
 
 export async function insertCall(row: {
   id: string;
@@ -129,6 +130,16 @@ export async function markStarted(callId: string): Promise<Date> {
     [callId],
   );
   return rows[0]!.started_at;
+}
+
+/** Live calls created more than `minutes` ago (the demo time limit). */
+export async function findExpiredCalls(minutes: number) {
+  const { rows } = await pool.query<{ id: string; livekit_room: string }>(
+    `SELECT id, livekit_room FROM calls
+      WHERE status = 'live' AND created_at < now() - make_interval(mins => $1)`,
+    [minutes],
+  );
+  return rows;
 }
 
 export async function completeCall(callId: string) {
