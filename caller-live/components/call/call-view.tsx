@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { PhoneOffIcon } from "lucide-react";
+import { PhoneOffIcon, UserXIcon } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { toast } from "@/components/ui/toast";
@@ -15,7 +15,8 @@ import { languageLabel } from "@/lib/languages";
 type Stage =
   | { kind: "lobby" }
   | { kind: "in-call"; join: JoinResult }
-  | { kind: "ended"; summary?: CallSummary }; // summary only for the host who ended it
+  | { kind: "ended"; summary?: CallSummary } // summary only for the host who ended it
+  | { kind: "removed" };
 
 /** /live/[id]: lobby → call → end screen. */
 export function CallView({ call, signedInName }: { call: CallInfo; signedInName: string | null }) {
@@ -34,8 +35,10 @@ export function CallView({ call, signedInName }: { call: CallInfo; signedInName:
     });
   }, []);
 
-  if (stage.kind === "in-call") return <CallRoom join={stage.join} onLeft={onLeft} onEnded={onEnded} />;
+  if (stage.kind === "in-call")
+    return <CallRoom join={stage.join} onLeft={onLeft} onEnded={onEnded} onRemoved={() => setStage({ kind: "removed" })} />;
   if (stage.kind === "ended") return <CallEnded summary={stage.summary} />;
+  if (stage.kind === "removed") return <CallRemoved />;
   return (
     <PreJoinCard
       call={call}
@@ -65,6 +68,25 @@ function CallEnded({ summary }: { summary?: CallSummary }) {
       <EmptyContent>
         <Link href={summary ? "/dashboard" : "/"} className={buttonVariants({ variant: "outline" })}>
           {summary ? "Back to dashboard" : "Home"}
+        </Link>
+      </EmptyContent>
+    </Empty>
+  );
+}
+
+function CallRemoved() {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <UserXIcon />
+        </EmptyMedia>
+        <EmptyTitle>You were removed from this call</EmptyTitle>
+        <EmptyDescription>A moderator removed you. You can&apos;t rejoin this call.</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Link href="/" className={buttonVariants({ variant: "outline" })}>
+          Home
         </Link>
       </EmptyContent>
     </Empty>

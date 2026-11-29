@@ -6,6 +6,7 @@ import {
   isTrackReference,
   LiveKitRoom,
   useAudioPlayback,
+  useDataChannel,
   useIsMuted,
   useIsSpeaking,
   useLocalParticipant,
@@ -51,8 +52,10 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
+import { ParticipantsPanel, RoleBadge } from "@/components/call/participants-panel";
 import { Subtitles } from "@/components/call/subtitles";
 import { endCall, startCall } from "@/actions/calls";
+import { parseMetadata, type ParticipantMetadata, type RoomMetadata } from "@/lib/call-metadata";
 import { initials } from "@/lib/format";
 import type { CallSummary, JoinResult } from "@/lib/hub";
 import { languageLabel } from "@/lib/languages";
@@ -64,10 +67,12 @@ export function CallRoom({
   join,
   onLeft,
   onEnded,
+  onRemoved,
 }: {
   join: JoinResult;
   onLeft: () => void;
   onEnded: (summary?: CallSummary) => void;
+  onRemoved: () => void;
 }) {
   return (
     <LiveKitRoom
@@ -78,6 +83,7 @@ export function CallRoom({
       connectOptions={{ autoSubscribe: false }}
       onDisconnected={(reason) => {
         if (reason === DisconnectReason.ROOM_DELETED) onEnded();
+        else if (reason === DisconnectReason.PARTICIPANT_REMOVED) onRemoved();
         else onLeft();
       }}
       onError={(error) => toast.add({ type: "error", title: "Call connection problem", description: error.message })}
@@ -101,14 +107,25 @@ function CallAudio() {
 function CallStage({ join, onEnded }: { join: JoinResult; onEnded: (summary?: CallSummary) => void }) {
   // startedAt comes from room metadata (set by the hub on Start), else the join response.
   const { metadata: roomMetadata } = useRoomInfo();
-  const room = parseJson<{ startedAt: string | null; sttIssue: string | null }>(roomMetadata);
+  const room = parseMetadata<RoomMetadata>(roomMetadata);
   const [localStartedAt, setStartedAt] = React.useState(join.call.startedAt);
   const startedAt = room.startedAt ?? localStartedAt;
   const { localParticipant } = useLocalParticipant();
-  const language = parseLanguage(localParticipant.metadata);
+  // Role and language from our metadata, so a new sub-host gets controls right away.
+  // useParticipantInfo re-renders on metadata changes; useLocalParticipant doesn't.
+  const { metadata } = useParticipantInfo({ participant: localParticipant });
+  const me = parseMetadata<ParticipantMetadata>(metadata);
+  const role = me.role ?? join.role;
+  const language = me.language ?? null;
+  const canSpeak = role !== "participant" || room.allowParticipantUnmute !== false;
+
+  useDataChannel("moderation_notice", (message) => {
+    const { message: text } = JSON.parse(new TextDecoder().decode(message.payload)) as { message: string };
+    toast.add({ type: "info", title: text });
+  });
 
   // Participants wait until the host starts; host and sub-hosts see the room.
-  const waiting = !startedAt && join.role === "participant";
+  const waiting = !startedAt && role === "participant";
 
   return (
     <>
@@ -117,12 +134,16 @@ function CallStage({ join, onEnded }: { join: JoinResult; onEnded: (summary?: Ca
           <h1 className="truncate text-lg font-semibold">{join.call.title}</h1>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <Badge variant={startedAt ? "default" : "secondary"}>{startedAt ? "Live" : "Not started"}</Badge>
+            <RoleBadge role={role} />
             {language && <span>Listening in {languageLabel(language)}</span>}
           </div>
         </div>
-        {join.role === "host" && (
-          <HostControls callId={join.call.id} started={!!startedAt} onStarted={setStartedAt} onEnded={onEnded} />
-        )}
+        <div className="flex flex-wrap gap-2">
+          <ParticipantsPanel callId={join.call.id} role={role} />
+          {role === "host" && (
+            <HostControls callId={join.call.id} started={!!startedAt} onStarted={setStartedAt} onEnded={onEnded} />
+          )}
+        </div>
       </header>
 
       <AudioPlaybackAlert />
@@ -151,7 +172,7 @@ function CallStage({ join, onEnded }: { join: JoinResult; onEnded: (summary?: Ca
         </>
       )}
 
-      <ControlBar />
+      <ControlBar canSpeak={canSpeak} />
     </>
   );
 }
@@ -256,7 +277,7 @@ function ParticipantTile({ trackRef }: { trackRef: TrackReferenceOrPlaceholder }
   const { name, metadata } = useParticipantInfo({ participant });
   const speaking = useIsSpeaking(participant);
   const micMuted = useIsMuted({ participant, source: Track.Source.Microphone });
-  const language = parseLanguage(metadata);
+  const { role, language } = parseMetadata<ParticipantMetadata>(metadata);
   const showVideo = isTrackReference(trackRef) && !!trackRef.publication.track && !trackRef.publication.isMuted;
   const label = name || "Guest";
 
@@ -289,12 +310,13 @@ function ParticipantTile({ trackRef }: { trackRef: TrackReferenceOrPlaceholder }
           </span>
         </Badge>
         {language && <Badge variant="outline" className="bg-background/80">{languageLabel(language)}</Badge>}
+        <RoleBadge role={role} />
       </div>
     </div>
   );
 }
 
-function ControlBar() {
+function ControlBar({ canSpeak }: { canSpeak: boolean }) {
   const room = useRoomContext();
   const permissions = useLocalParticipantPermissions();
   const canPublish = permissions?.canPublish ?? false;
@@ -303,11 +325,18 @@ function ControlBar() {
     <div className="flex flex-wrap items-center justify-center gap-2 border-t pt-4">
       {canPublish && (
         <>
-          <MediaToggle source={Track.Source.Microphone} label="microphone" onIcon={MicIcon} offIcon={MicOffIcon} />
+          <MediaToggle
+            source={Track.Source.Microphone}
+            label="microphone"
+            onIcon={MicIcon}
+            offIcon={MicOffIcon}
+            disabled={!canSpeak}
+          />
           <MediaToggle source={Track.Source.Camera} label="camera" onIcon={VideoIcon} offIcon={VideoOffIcon} />
           <MediaToggle source={Track.Source.ScreenShare} label="screen share" onIcon={MonitorUpIcon} offIcon={MonitorUpIcon} />
         </>
       )}
+      {!canSpeak && <span className="text-sm text-muted-foreground">The host turned off unmuting</span>}
       <Button variant="outline" onClick={() => void room.disconnect()}>
         <LogOutIcon data-icon="inline-start" />
         Leave
@@ -321,11 +350,13 @@ function MediaToggle({
   label,
   onIcon: OnIcon,
   offIcon: OffIcon,
+  disabled = false,
 }: {
   source: Track.Source.Microphone | Track.Source.Camera | Track.Source.ScreenShare;
   label: string;
   onIcon: LucideIcon;
   offIcon: LucideIcon;
+  disabled?: boolean;
 }) {
   const { toggle, enabled, pending } = useTrackToggle({
     source,
@@ -337,24 +368,10 @@ function MediaToggle({
       size="icon"
       aria-label={`${enabled ? "Turn off" : "Turn on"} ${label}`}
       aria-pressed={enabled}
-      disabled={pending}
+      disabled={pending || (disabled && !enabled)} // a live mic can still be turned off
       onClick={() => void toggle()}
     >
       {enabled ? <OnIcon /> : <OffIcon />}
     </Button>
   );
-}
-
-/** caller-hub's JSON metadata (participant or room); {} if missing or invalid. */
-function parseJson<T>(metadata: string | undefined): Partial<T> {
-  try {
-    return JSON.parse(metadata || "{}");
-  } catch {
-    return {};
-  }
-}
-
-/** Language from the participant metadata that caller-hub sets. */
-function parseLanguage(metadata: string | undefined): string | null {
-  return parseJson<{ language: string }>(metadata).language ?? null;
 }

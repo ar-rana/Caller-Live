@@ -58,7 +58,7 @@ This is the live-call authority: Express 5 plus zod (schemas in `src/lib/Schemas
   - one translation call for the other languages;
   - `agent.send("subtitle", …)` to each language's listeners only.
 
-  A user-facing `SttError` goes into the room metadata (`sttIssue`) and is shown as a banner by `components/call/call-room.tsx`. Subtitles and the read-aloud queue live in `components/call/subtitles.tsx`.
+  A user-facing `SttError` goes into the room metadata (`sttIssue`) and is shown as a banner by `components/call/call-room.tsx`. The People sheet with moderator controls is `components/call/participants-panel.tsx`; role, language and the unmute rule are read from LiveKit metadata (`lib/call-metadata.ts`), so changes show up live. Subtitles and the read-aloud queue live in `components/call/subtitles.tsx`.
 - **Room agent:** `src/room/agent.ts` joins each LiveKit room as the hidden `hub` participant and applies the subscription rule with `updateSubscriptions`. Everyone gets everyone's video; each speaker's audio goes only to listeners with the same language.
 - **Identities:** accounts are `u:<userId>`, guests are `g:<uuid>`. Roles come from `calls.host_id` and `call_sub_hosts`, never from LiveKit metadata.
 
