@@ -24,7 +24,7 @@ import { liveCalls, roleOf, type LiveCall } from "./state.js";
 type Caller = { userId: string | null; participantToken: string | null };
 
 /** The live call from memory, or rebuilt from Postgres (e.g. after a hub restart). */
-async function loadLiveCall(callId: string): Promise<LiveCall> {
+export async function loadLiveCall(callId: string): Promise<LiveCall> {
   const cached = liveCalls.get(callId);
   if (cached) return cached;
 
@@ -46,6 +46,7 @@ async function loadLiveCall(callId: string): Promise<LiveCall> {
     subHostIds: new Set(await repo.findSubHostIds(callId)),
     participants: new Map(),
     seenIdentities: new Set(),
+    removed: new Set(),
     activeLanguages: new Set([row.host_language]),
     peakParticipants: 0,
     agent: null,
@@ -75,6 +76,9 @@ async function ensureAgent(call: LiveCall) {
 // --- Room events -------------------------------------------------------------
 
 function onConnected(call: LiveCall, p: RemoteParticipant) {
+  // A removed person reusing their old LiveKit token.
+  if (call.removed.has(p.identity))
+    return void livekit.room.removeParticipant(call.livekitRoom, p.identity).catch(() => {});
   // Language comes from the metadata the hub put in the token (or set later
   // with updateParticipant); browsers can't change it. Role from the DB.
   let metadata: Partial<ParticipantMetadata> = {};
@@ -123,7 +127,7 @@ async function syncLanguages(call: LiveCall) {
     if (!now.has(code)) await repo.setLanguageActive(call.id, code, false);
 }
 
-function requireHost(call: LiveCall, userId: string | null) {
+export function requireHost(call: LiveCall, userId: string | null) {
   if (roleOf(call, userId) !== "host")
     throw new HttpError(403, "host_only", "Only the host can do this.");
 }
@@ -201,6 +205,8 @@ export async function joinCall(
     );
     identity = previous?.startsWith("g:") ? previous : `g:${randomUUID()}`;
   }
+  if (call.removed.has(identity))
+    throw new HttpError(403, "removed", "You were removed from this call.");
 
   const others = [...call.participants.keys()].filter(
     (i) => i !== identity,
@@ -226,7 +232,7 @@ export async function joinCall(
         identity,
         name: input.name,
         metadata: { role, language: input.language },
-        canPublish: role !== "participant" || call.allowParticipantUnmute,
+        canSpeak: role !== "participant" || call.allowParticipantUnmute,
       }),
     },
     call: publicInfo(call),

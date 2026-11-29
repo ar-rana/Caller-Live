@@ -3,10 +3,15 @@ import { getCaller, parse } from "../lib/http.js";
 import {
   CallId,
   ChangeLanguageReq,
+  Identity,
   JoinCallReq,
   JoinCode,
+  MuteReq,
   NewCallReq,
+  SubHostReq,
+  UnmutePolicyReq,
 } from "../lib/Schemas.js";
+import * as moderator from "./moderator.js";
 import * as service from "./service.js";
 
 export const callsRouter = Router();
@@ -55,4 +60,38 @@ callsRouter.post("/:id/language", async (req, res) => {
 callsRouter.post("/:id/end", async (req, res) => {
   const callId = parse(CallId, req.params.id);
   res.json(await service.endCall(callId, getCaller(req).userId));
+});
+
+// --- Moderation (host and sub-hosts; see moderator.ts) -----------------------
+
+callsRouter.post("/:id/participants/:identity/mute", async (req, res) => {
+  const callId = parse(CallId, req.params.id);
+  const identity = parse(Identity, req.params.identity);
+  const { track } = parse(MuteReq, req.body ?? {});
+  res.json(await moderator.muteParticipant(callId, getCaller(req).userId, identity, track));
+});
+
+callsRouter.post("/:id/mute-all", async (req, res) => {
+  const callId = parse(CallId, req.params.id);
+  res.json(await moderator.muteAll(callId, getCaller(req).userId));
+});
+
+callsRouter.post("/:id/unmute-policy", async (req, res) => {
+  const callId = parse(CallId, req.params.id);
+  const { allow } = parse(UnmutePolicyReq, req.body);
+  res.json(await moderator.setUnmutePolicy(callId, getCaller(req).userId, allow));
+});
+
+callsRouter.post("/:id/participants/:identity/remove", async (req, res) => {
+  const callId = parse(CallId, req.params.id);
+  const identity = parse(Identity, req.params.identity);
+  res.json(await moderator.removeParticipant(callId, getCaller(req).userId, identity));
+});
+
+// Host only: appoint or demote a sub-host.
+callsRouter.post("/:id/participants/:identity/subhost", async (req, res) => {
+  const callId = parse(CallId, req.params.id);
+  const identity = parse(Identity, req.params.identity);
+  const { subHost } = parse(SubHostReq, req.body);
+  res.json(await moderator.setSubHost(callId, getCaller(req).userId, identity, subHost));
 });

@@ -29,6 +29,8 @@ export interface LiveCall {
   participants: Map<string, Participant>;
   /** Every identity that ever connected, for total_participants. */
   seenIdentities: Set<string>;
+  /** Removed by a moderator: can't rejoin. Memory only (lost on hub restart). */
+  removed: Set<string>;
   /** Languages flagged active in the DB. */
   activeLanguages: Set<string>;
   peakParticipants: number;

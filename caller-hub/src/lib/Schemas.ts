@@ -24,3 +24,16 @@ export const JoinCallReq = z.object({
 });
 
 export const ChangeLanguageReq = z.object({ language: LanguageCode });
+
+// LiveKit identity: "u:<userId>" for signed-in users, "g:<uuid>" for guests.
+export const Identity = z
+  .string()
+  .regex(/^[ug]:[0-9a-f-]{36}$/, "Unknown participant");
+
+export const MuteReq = z.object({
+  track: z.enum(["microphone", "camera"]).default("microphone"),
+});
+
+export const UnmutePolicyReq = z.object({ allow: z.boolean() });
+
+export const SubHostReq = z.object({ subHost: z.boolean() });

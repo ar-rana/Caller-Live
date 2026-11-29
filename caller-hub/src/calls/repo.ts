@@ -153,3 +153,24 @@ export async function completeCall(callId: string) {
   );
   return rows[0] ?? null;
 }
+
+export async function setAllowParticipantUnmute(callId: string, allow: boolean) {
+  await pool.query(
+    `UPDATE calls SET allow_participant_unmute = $2 WHERE id = $1`,
+    [callId, allow],
+  );
+}
+
+export async function addSubHost(callId: string, userId: string) {
+  await pool.query(
+    `INSERT INTO call_sub_hosts (call_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+    [callId, userId],
+  );
+}
+
+export async function removeSubHost(callId: string, userId: string) {
+  await pool.query(
+    `DELETE FROM call_sub_hosts WHERE call_id = $1 AND user_id = $2`,
+    [callId, userId],
+  );
+}

@@ -1,4 +1,4 @@
-import { AccessToken, LiveKitAPI } from "livekit-server-sdk";
+import { AccessToken, LiveKitAPI, TrackSource } from "livekit-server-sdk";
 import { env } from "./env.js";
 import type { Role } from "../calls/state.js";
 
@@ -18,13 +18,30 @@ export interface ParticipantMetadata {
   language: string;
 }
 
+// Moderators can take away the mic only; camera and screen share stay.
+const publishSources = (canSpeak: boolean) => [
+  ...(canSpeak ? [TrackSource.MICROPHONE] : []),
+  TrackSource.CAMERA,
+  TrackSource.SCREEN_SHARE,
+  TrackSource.SCREEN_SHARE_AUDIO,
+];
+
+/** Full permission set for updateParticipant (LiveKit replaces it as a whole). */
+export const browserPermission = (canSpeak: boolean) => ({
+  canSubscribe: true,
+  canPublish: true,
+  canPublishData: false,
+  canPublishSources: publishSources(canSpeak),
+  canUpdateMetadata: false,
+});
+
 /** Browser token. The browser connects with autoSubscribe off; the hub decides subscriptions. */
 export function browserToken(o: {
   room: string;
   identity: string;
   name: string;
   metadata: ParticipantMetadata;
-  canPublish: boolean;
+  canSpeak: boolean;
 }) {
   const token = new AccessToken(env.livekitApiKey, env.livekitApiSecret, {
     identity: o.identity,
@@ -36,7 +53,8 @@ export function browserToken(o: {
     room: o.room,
     roomJoin: true,
     canSubscribe: true,
-    canPublish: o.canPublish,
+    canPublish: true,
+    canPublishSources: publishSources(o.canSpeak),
     canPublishData: false, // all data messages come from the hub
     canUpdateOwnMetadata: false,
   });
@@ -65,10 +83,12 @@ export function setRoomMetadata(call: {
   livekitRoom: string;
   startedAt: Date | null;
   sttIssue: string | null;
+  allowParticipantUnmute: boolean;
 }) {
   const metadata = {
     startedAt: call.startedAt?.toISOString() ?? null,
     sttIssue: call.sttIssue,
+    allowParticipantUnmute: call.allowParticipantUnmute,
   };
   return livekit.room
     .updateRoomMetadata(call.livekitRoom, JSON.stringify(metadata))
