@@ -85,6 +85,7 @@ Notable settings in `next.config.ts` that change runtime behavior:
   - `/login` is Google sign-in and takes a `?next=` return path.
   - `/dashboard` requires sign-in. `proxy.ts` does a quick cookie check, and `requireUser()` does the real check.
   - `/live/[id]` is the pre-join lobby and is open to guests.
+  - `/api/calls/[id]/transcript[?lang=]` is the host-only `.txt` download. On `/dashboard`, ended calls in Recent calls open a dialog (`components/dashboard/ended-call-item.tsx`) with per-language downloads.
 - **Session reads:** anything that reads the session (`getSession`, `requireUser`) must render inside `<Suspense>`, because `cacheComponents` is on.
 - **Shared UI:** `LanguagePicker` (`components/language/`) is the single searchable language combobox, used for both the host's speaking language and participants' "Listen in" language.
 - The shadcn skill's rules apply: icons inside buttons use `data-icon`, loading buttons are a `Spinner` plus `disabled`, forms are `FieldGroup`/`Field`, and notifications use `toast` from `components/ui/toast`.

@@ -25,8 +25,9 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EndedCallItem } from "@/components/dashboard/ended-call-item";
 import { prisma } from "@/lib/prisma";
-import { getLanguage } from "@/lib/languages";
+import { getLanguage, type CallLanguages } from "@/lib/languages";
 import { formatDuration } from "@/lib/format";
 
 export async function RecentCallsCard({
@@ -48,6 +49,7 @@ export async function RecentCallsCard({
       createdAt: true,
       durationSeconds: true,
       totalParticipants: true,
+      languages: true,
     },
   });
 
@@ -55,7 +57,9 @@ export async function RecentCallsCard({
     <Card className={className}>
       <CardHeader>
         <CardTitle>Recent calls</CardTitle>
-        <CardDescription>Your last {calls.length || "few"} calls.</CardDescription>
+        <CardDescription>
+          Your last {calls.length || "few"} calls.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         {calls.length === 0 ? (
@@ -66,38 +70,61 @@ export async function RecentCallsCard({
               </EmptyMedia>
               <EmptyTitle>No calls yet</EmptyTitle>
               <EmptyDescription>
-                Calls you host will show up here with their transcripts.
+                Calls you host will show up here. Open an ended call to download
+                its transcript.
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
           <ItemGroup className="gap-1">
             {calls.map((call) => {
-              const language = getLanguage(call.hostLanguage)?.englishName ?? call.hostLanguage;
+              const language =
+                getLanguage(call.hostLanguage)?.englishName ??
+                call.hostLanguage;
               const details = [
                 format(call.createdAt, "d MMM, HH:mm"),
                 language,
-                call.durationSeconds != null && formatDuration(call.durationSeconds),
+                call.durationSeconds != null &&
+                  formatDuration(call.durationSeconds),
                 `${call.totalParticipants} joined`,
               ].filter(Boolean);
-              const live = call.status === "live";
+              if (call.status === "completed") {
+                // Only line counts go to the browser; the text is downloaded on demand.
+                const transcripts = Object.entries(
+                  (call.languages as unknown as CallLanguages).activeLanguages,
+                )
+                  .filter(([, entry]) => entry.transcript)
+                  .map(([code, entry]) => ({
+                    code,
+                    lines: entry.transcript!.split("\n").length,
+                  }));
+                return (
+                  <EndedCallItem
+                    key={call.id}
+                    id={call.id}
+                    title={call.title}
+                    details={details.join(" · ")}
+                    transcripts={transcripts}
+                  />
+                );
+              }
 
               return (
                 <Item
                   key={call.id}
                   size="sm"
-                  // TODO(Day 3): ended calls link to their transcript page.
-                  render={live ? <Link href={`/live/${call.id}`} /> : undefined}
+                  render={<Link href={`/live/${call.id}`} />}
                 >
                   <ItemContent>
                     <ItemTitle className="truncate">{call.title}</ItemTitle>
                     <ItemDescription>{details.join(" · ")}</ItemDescription>
                   </ItemContent>
                   <ItemActions>
-                    <Badge variant={live ? "default" : "secondary"}>
-                      {live ? "Live" : "Ended"}
-                    </Badge>
-                    {live && <ChevronRightIcon className="text-muted-foreground" aria-hidden />}
+                    <Badge>Live</Badge>
+                    <ChevronRightIcon
+                      className="text-muted-foreground"
+                      aria-hidden
+                    />
                   </ItemActions>
                 </Item>
               );
