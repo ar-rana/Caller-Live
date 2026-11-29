@@ -2,13 +2,15 @@ import express from "express";
 import { env, missingCloudKeys } from "./lib/env.js";
 import { errorHandler, requireInternalKey } from "./lib/http.js";
 import { callsRouter } from "./calls/routes.js";
+import { pool } from "./lib/db.js";
 
 const app = express();
 app.use(express.json());
 
-// Unauthenticated health check.
-app.get("/health", (_req, res) => {
-  res.json({ ok: true });
+// Unauthenticated health check. `ok`: the hub is up; `dbOk`: Postgres answers.
+app.get("/health", async (_req, res) => {
+  const dbOk = await pool.query("SELECT 1").then(() => true, () => false);
+  res.json({ ok: true, dbOk });
 });
 
 // auth middleware, only next app calls this, except health check all are private endpoints
