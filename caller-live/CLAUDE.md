@@ -42,10 +42,10 @@ This is the live-call authority: Express 5 plus zod (schemas in `src/lib/Schemas
 - **Identity headers from Next:**
   - `x-user-id` is the verified Better Auth id; omit it for guests.
   - `x-participant-token` is the hub-signed JWT that Next keeps in the httpOnly cookie `caller-pt-<callId>`.
-- **Next side:** `lib/hub.ts` is the server-only client (adds the headers above). `actions/calls.ts` holds the server actions the UI calls (create, find by code, join, start, change language, end); they return `{ error }` instead of throwing. The browser never calls the hub directly.
-- **Routes** (`src/calls/routes.ts`): `POST /calls`, `GET /calls/code/:code`, `GET /calls/:id`, `POST /calls/:id/{join,start,language,end}`.
+- **Next side:** `lib/hub.ts` is the server-only client (adds the headers above). `actions/calls.ts` holds the server actions the UI calls (create, find by code, join, start, change language, end), and `actions/moderator.ts` the moderator ones (mute, mute all, unmute policy, remove, sub-host). Both return `{ error }` instead of throwing. The browser never calls the hub directly.
+- **Routes** (`src/calls/routes.ts`): `POST /calls`, `GET /calls/code/:code`, `GET /calls/:id`, `POST /calls/:id/{join,start,language,end}`, and moderation: `POST /calls/:id/{mute-all,unmute-policy}`, `POST /calls/:id/participants/:identity/{mute,remove,subhost}`.
 - **Code layout:**
-  - `src/calls/service.ts` holds the logic.
+  - `src/calls/service.ts` holds the logic, and `src/calls/moderator.ts` the moderation (host and sub-hosts; a sub-host can't act on the host or another sub-host; sub-hosts are accounts only, max 5). "Allow participants to unmute" removes only the mic from `canPublishSources`; removed identities are blocked in memory.
   - `src/calls/repo.ts` holds the SQL.
   - `src/calls/state.ts` holds the in-memory live-call state.
 - **Rebuilding after a restart:** if the hub restarts (`tsx watch` restarts on every save), a live call is rebuilt from Postgres on the next request.
