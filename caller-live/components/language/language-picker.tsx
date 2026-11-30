@@ -9,11 +9,12 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
-import { LANGUAGES, languageLabel, type Language } from "@/lib/languages";
+import { VOICE_LANGUAGES, languageLabel, type Language } from "@/lib/languages";
 
 /**
- * Searchable dropdown of every registry language, in native script plus
- * English name ("தமிழ் – Tamil"). Search matches the start of either name or the code.
+ * Searchable dropdown of the languages with a translated voice (VOICE_LANGUAGES),
+ * in native script plus English name ("தமிழ் – Tamil"). Search matches the start
+ * of either name or the code.
  */
 export function LanguagePicker({
   value,
@@ -33,11 +34,11 @@ export function LanguagePicker({
   disabled?: boolean;
   "aria-invalid"?: boolean;
 }) {
-  const selected = LANGUAGES.find((language) => language.code === value) ?? null;
+  const selected = VOICE_LANGUAGES.find((language) => language.code === value) ?? null;
 
   return (
     <Combobox<Language>
-      items={LANGUAGES}
+      items={VOICE_LANGUAGES}
       value={selected}
       onValueChange={(language) => onValueChange(language?.code ?? null)}
       itemToStringLabel={(language) => languageLabel(language.code)}

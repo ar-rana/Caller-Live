@@ -23,6 +23,9 @@ import { DisconnectReason, Track } from "livekit-client";
 import {
   CaptionsOffIcon,
   ClockIcon,
+  CopyIcon,
+  DoorOpenIcon,
+  LinkIcon,
   LogOutIcon,
   MicIcon,
   MicOffIcon,
@@ -69,7 +72,9 @@ import {
 } from "@/components/call/participants-panel";
 import { Subtitles } from "@/components/call/subtitles";
 import { endCall, startCall } from "@/actions/calls";
+import { ButtonGroup } from "@/components/ui/button-group";
 import {
+  isHub,
   parseMetadata,
   type ParticipantMetadata,
   type RoomMetadata,
@@ -121,6 +126,7 @@ export function CallRoom({
 
 // Plays remote audio that has arrived. RoomAudioRenderer skipped tracks that
 // existed before we joined (autoSubscribe off), so late joiners heard nothing.
+// Includes the hub's translated voice for our language.
 function CallAudio() {
   const tracks = useTracks(
     [Track.Source.Microphone, Track.Source.ScreenShareAudio],
@@ -184,13 +190,14 @@ function CallStage({
           <h1 className="truncate text-lg font-semibold">{join.call.title}</h1>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <Badge variant={startedAt ? "default" : "secondary"}>
-              {startedAt ? "Live" : "Not started"}
+              {startedAt ? "Live" : "Waiting room"}
             </Badge>
             <RoleBadge role={role} />
             {language && <span>Listening in {languageLabel(language)}</span>}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <ShareCall callId={join.call.id} code={join.call.joinCode} />
           <ParticipantsPanel callId={join.call.id} role={role} />
           {role === "host" && (
             <HostControls
@@ -212,25 +219,39 @@ function CallStage({
         </Alert>
       )}
 
-      {waiting ? (
-        <Empty className="flex-1 border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <ClockIcon />
-            </EmptyMedia>
-            <EmptyTitle>Waiting for the host</EmptyTitle>
-            <EmptyDescription>
-              You&apos;re connected. The call begins as soon as the host taps
-              Start.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <>
-          <ParticipantGrid />
-          <Subtitles language={language} />
-        </>
+      {!startedAt && role !== "participant" && (
+        <Alert>
+          <DoorOpenIcon />
+          <AlertTitle>Waiting room</AlertTitle>
+          <AlertDescription>
+            {role === "host"
+              ? "Participants wait in the lobby until you press Start. Check your mic and camera first."
+              : "Participants wait in the lobby until the host presses Start."}
+          </AlertDescription>
+        </Alert>
       )}
+
+      <WaitingRoomFrame active={!startedAt}>
+        {waiting ? (
+          <Empty className="flex-1 border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <ClockIcon />
+              </EmptyMedia>
+              <EmptyTitle>Waiting for the host</EmptyTitle>
+              <EmptyDescription>
+                You&apos;re connected. The call begins as soon as the host taps
+                Start.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <>
+            <ParticipantGrid />
+            <Subtitles />
+          </>
+        )}
+      </WaitingRoomFrame>
 
       <ControlBar canSpeak={canSpeak} />
     </>
@@ -314,6 +335,67 @@ function HostControls({
   );
 }
 
+/**
+ * Before Start: a dashed, tinted frame with a "Waiting room" watermark, so the
+ * waiting room can't be mistaken for the live call.
+ */
+function WaitingRoomFrame({
+  active,
+  children,
+}: {
+  active: boolean;
+  children: React.ReactNode;
+}) {
+  if (!active) return children;
+  return (
+    <div className="relative flex flex-1 flex-col gap-4 overflow-hidden rounded-2xl border-2 border-dashed bg-muted/40 p-4">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 flex -rotate-12 items-center justify-center text-6xl font-black tracking-widest text-muted-foreground/15 uppercase select-none sm:text-8xl"
+      >
+        Waiting room
+      </span>
+      <div className="relative flex flex-1 flex-col gap-4">{children}</div>
+    </div>
+  );
+}
+
+/** The 6-digit code and the link, each copied with one click, to invite people. */
+function ShareCall({ callId, code }: { callId: string; code: string }) {
+  async function copy(text: string, what: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.add({ type: "success", title: `${what} copied` });
+    } catch {
+      toast.add({
+        type: "error",
+        title: `Couldn't copy the ${what.toLowerCase()}`,
+      });
+    }
+  }
+  return (
+    <ButtonGroup>
+      <Button
+        variant="outline"
+        onClick={() => copy(code, "Code")}
+        aria-label={`Copy join code ${code}`}
+      >
+        <CopyIcon data-icon="inline-start" />
+        <span className="font-mono tabular-nums">
+          {code.slice(0, 3)} {code.slice(3)}
+        </span>
+      </Button>
+      <Button
+        variant="outline"
+        onClick={() => copy(`${location.origin}/live/${callId}`, "Link")}
+      >
+        <LinkIcon data-icon="inline-start" />
+        Copy link
+      </Button>
+    </ButtonGroup>
+  );
+}
+
 /** Browsers block audio until the user interacts; this unblocks it. */
 function AudioPlaybackAlert() {
   const { canPlayAudio, startAudio } = useAudioPlayback();
@@ -345,12 +427,14 @@ function ParticipantGrid() {
   );
   return (
     <div className="grid flex-1 content-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {tracks.map((trackRef) => (
-        <ParticipantTile
-          key={`${trackRef.participant.identity}:${trackRef.source}`}
-          trackRef={trackRef}
-        />
-      ))}
+      {tracks
+        .filter((trackRef) => !isHub(trackRef.participant))
+        .map((trackRef) => (
+          <ParticipantTile
+            key={`${trackRef.participant.identity}:${trackRef.source}`}
+            trackRef={trackRef}
+          />
+        ))}
     </div>
   );
 }

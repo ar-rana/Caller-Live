@@ -16,6 +16,7 @@ import { initialCallLanguages } from "../languages.js";
 import { RoomAgent } from "../room/agent.js";
 import * as repo from "./repo.js";
 import { closeSpeaker, endSpeech, onSpeakerAudio } from "./speech.js";
+import { closeVoices } from "./voices.js";
 import { liveCalls, roleOf, type LiveCall } from "./state.js";
 
 // Permission checks use the user id Next verified plus the database, never
@@ -37,6 +38,7 @@ export async function loadLiveCall(callId: string): Promise<LiveCall> {
   const call: LiveCall = {
     id: row.id,
     title: row.title,
+    joinCode: row.join_code,
     hostId: row.host_id,
     hostLanguage: row.host_language,
     livekitRoom: row.livekit_room,
@@ -130,6 +132,7 @@ function leaveWhenEmpty(call: LiveCall) {
 async function afterMembershipChange(call: LiveCall) {
   try {
     await syncLanguages(call);
+    closeVoices(call, call.activeLanguages); // nobody listens in that language now
     const count = call.participants.size;
     if (count > call.peakParticipants) {
       call.peakParticipants = count;
@@ -161,6 +164,7 @@ function publicInfo(call: LiveCall) {
   return {
     id: call.id,
     title: call.title,
+    joinCode: call.joinCode,
     hostLanguage: call.hostLanguage,
     startedAt: call.startedAt?.toISOString() ?? null,
     maxParticipants: call.maxParticipants,

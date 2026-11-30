@@ -18,6 +18,7 @@ export interface Participant {
 export interface LiveCall {
   id: string;
   title: string;
+  joinCode: string;
   hostId: string;
   hostLanguage: string;
   livekitRoom: string;

@@ -45,7 +45,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import { muteAll, muteParticipant, removeParticipant, setSubHost, setUnmutePolicy } from "@/actions/moderator";
-import { parseMetadata, type ParticipantMetadata, type Role, type RoomMetadata } from "@/lib/call-metadata";
+import { isHub, parseMetadata, type ParticipantMetadata, type Role, type RoomMetadata } from "@/lib/call-metadata";
 import { initials } from "@/lib/format";
 import { languageLabel } from "@/lib/languages";
 import { cn } from "@/lib/utils";
@@ -54,7 +54,7 @@ import { cn } from "@/lib/utils";
 // caller-hub re-checks every action.
 
 export function ParticipantsPanel({ callId, role }: { callId: string; role: Role }) {
-  const participants = useParticipants(); // the hidden hub isn't included
+  const participants = useParticipants().filter((p) => !isHub(p));
   return (
     <Sheet>
       <SheetTrigger render={<Button variant="outline" />}>

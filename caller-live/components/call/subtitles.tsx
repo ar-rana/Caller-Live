@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useDataChannel } from "@livekit/components-react";
-import { getLanguage } from "@/lib/languages";
 
 interface Subtitle {
   id: string;
@@ -12,19 +11,19 @@ interface Subtitle {
 }
 
 const MAX_LINES = 4;
-const MAX_AGE_MS = 8_000; // read-aloud skips lines that waited longer than this
 
-/** Latest subtitles in my language. Lines spoken in another language are also read aloud. */
-export function Subtitles({ language }: { language: string | null }) {
+/**
+ * Latest subtitles in my language. The spoken translation arrives separately as
+ * caller-hub's voice track for my language (played with the rest of the call audio).
+ */
+export function Subtitles() {
   const [lines, setLines] = React.useState<Subtitle[]>([]);
-  const readAloud = useReadAloud(language);
 
   useDataChannel("subtitle", (message) => {
     const subtitle = JSON.parse(
       new TextDecoder().decode(message.payload),
     ) as Subtitle;
     setLines((previous) => [...previous, subtitle].slice(-MAX_LINES));
-    if (subtitle.sourceLang !== language) readAloud(subtitle.text);
   });
 
   if (!lines.length) return null;
@@ -40,38 +39,4 @@ export function Subtitles({ language }: { language: string | null }) {
       ))}
     </div>
   );
-}
-
-function useReadAloud(language: string | null) {
-  const speechLang = language ? getLanguage(language)?.speechLang : undefined;
-  React.useEffect(() => () => speechSynthesis.cancel(), []);
-  return React.useMemo(() => createReader(speechLang), [speechLang]);
-}
-
-/** One line at a time (speechSynthesis can't mix), stale lines dropped, faster when behind. */
-function createReader(speechLang: string | undefined) {
-  const queue: { text: string; at: number }[] = [];
-  let speaking = false;
-
-  function next() {
-    let item = queue.shift();
-    while (item && Date.now() - item.at > MAX_AGE_MS) item = queue.shift();
-    const voices = speechSynthesis.getVoices();
-    const voice =
-      voices.find((v) => v.lang === speechLang) ??
-      voices.find((v) => v.lang.startsWith(speechLang?.split("-")[0] ?? "-"));
-    speaking = !!(item && voice); // no voice for this language: subtitles only
-    if (!item || !voice) return;
-    const utterance = new SpeechSynthesisUtterance(item.text);
-    utterance.voice = voice;
-    utterance.lang = voice.lang;
-    utterance.rate = queue.length ? 1.2 : 1;
-    utterance.onend = utterance.onerror = next;
-    speechSynthesis.speak(utterance);
-  }
-
-  return (text: string) => {
-    queue.push({ text, at: Date.now() });
-    if (!speaking) next();
-  };
 }

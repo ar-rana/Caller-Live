@@ -3,10 +3,12 @@ import { translator } from "../core/translate/index.js";
 import { setRoomMetadata } from "../lib/livekit.js";
 import * as repo from "./repo.js";
 import { liveCalls, type LiveCall } from "./state.js";
+import { closeVoices, speak } from "./voices.js";
 
 // Speech pipeline (docs/sarvam-stt.md section 10): mic audio -> one STT stream
 // per unmuted speaker -> each final goes to the transcript, one translation
-// call, and each language's listeners only.
+// call, and each language's listeners only: as a subtitle, and spoken on that
+// language's translated voice (voices.ts).
 
 const FLUSH_MS = 5_000;
 
@@ -44,6 +46,7 @@ export function closeSpeaker(call: LiveCall, identity: string) {
 /** Call end: close every stream and write what's left of the transcript. */
 export async function endSpeech(call: LiveCall) {
   for (const identity of [...call.streams.keys()]) closeSpeaker(call, identity);
+  closeVoices(call);
   await flushTranscript(call);
 }
 
@@ -80,8 +83,11 @@ async function onFinal(call: LiveCall, identity: string, text: string) {
   if (!targets.length) return;
   try {
     const translations = await translator.translate(text, targets);
-    for (const lang of targets)
-      if (translations[lang]) void send(lang, translations[lang]);
+    for (const lang of targets) {
+      if (!translations[lang]) continue;
+      void send(lang, translations[lang]);
+      speak(call, lang, translations[lang]);
+    }
   } catch (error) {
     console.error(
       `[call ${call.id}] translation failed:`,

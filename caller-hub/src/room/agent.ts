@@ -1,8 +1,12 @@
 import {
+  AudioFrame,
+  AudioSource,
   AudioStream,
+  LocalAudioTrack,
   Room,
   RoomEvent,
   TrackKind,
+  TrackPublishOptions,
   TrackSource,
   type RemoteParticipant,
   type RemoteTrack,
@@ -13,10 +17,11 @@ import { env } from "../lib/env.js";
 import { hubToken, livekit } from "../lib/livekit.js";
 import type { LiveCall } from "../calls/state.js";
 
-// The hub joins each call's room as a hidden participant. Browsers connect
-// with autoSubscribe off, and the hub sets every subscription:
+// The hub joins each call's room as participant "hub" (browsers hide it in the UI).
+// Browsers connect with autoSubscribe off, and the hub sets every subscription:
 //   - video and screen share: everyone gets everyone's
 //   - audio: only listeners with the same language as the speaker
+//   - the hub's own "voice-<lang>" tracks: only listeners in that language
 // It also listens to every mic itself and hands the audio to the STT.
 
 export interface RoomAgentHooks {
@@ -29,8 +34,13 @@ export interface RoomAgentHooks {
 const isMic = (publication: { source?: TrackSource }) =>
   publication.source === TrackSource.SOURCE_MICROPHONE;
 
+// 20 ms per frame pushed into a voice track.
+const FRAME_MS = 20;
+
 export class RoomAgent {
   private readonly room = new Room();
+  /** Published voice tracks by language: the audio source and the track sid. */
+  private readonly voices = new Map<string, { source: AudioSource; sid: string }>();
 
   constructor(
     private readonly call: LiveCall,
@@ -73,6 +83,39 @@ export class RoomAgent {
     } finally {
       this.hooks.onMicStopped(identity);
     }
+  }
+
+  /** Publishes the hub's voice track for `language` (idempotent). */
+  async publishVoice(language: string, sampleRate: number) {
+    const existing = this.voices.get(language);
+    if (existing) return existing.source;
+    const source = new AudioSource(sampleRate, 1, 10_000); // up to 10 s queued
+    const track = LocalAudioTrack.createAudioTrack(`voice-${language}`, source);
+    const publication = await this.room.localParticipant!.publishTrack(
+      track,
+      new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }),
+    );
+    this.voices.set(language, { source, sid: publication.sid! });
+    await this.reconcileAll(); // subscribe that language's listeners
+    return source;
+  }
+
+  /** Plays mono 16-bit PCM on a published voice track, in real time. */
+  async play(source: AudioSource, pcm: Int16Array) {
+    const step = (source.sampleRate * FRAME_MS) / 1000;
+    for (let i = 0; i < pcm.length; i += step) {
+      // slice, not subarray: AudioFrame hands LiveKit its whole underlying buffer.
+      const data = pcm.slice(i, i + step);
+      await source.captureFrame(new AudioFrame(data, source.sampleRate, 1, data.length));
+    }
+  }
+
+  async unpublishVoice(language: string) {
+    const voice = this.voices.get(language);
+    if (!voice) return;
+    this.voices.delete(language);
+    await this.room.localParticipant?.unpublishTrack(voice.sid).catch(() => {});
+    await voice.source.close().catch(() => {});
   }
 
   async send(topic: string, message: unknown, identities: string[]) {
@@ -136,6 +179,9 @@ export class RoomAgent {
         );
       }
     }
+    // The hub's voice tracks: only the one in the listener's language.
+    for (const [voiceLanguage, { sid }] of this.voices)
+      (voiceLanguage === language ? on : off).push(sid);
     const room = this.call.livekitRoom;
     try {
       if (on.length)

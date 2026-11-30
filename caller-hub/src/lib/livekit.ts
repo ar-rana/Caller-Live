@@ -5,7 +5,8 @@ import type { Role } from "../calls/state.js";
 // Placeholders when the keys aren't set: the SDK throws on empty values, and
 // joinCall reports the missing keys before anything uses this.
 export const livekit = new LiveKitAPI({
-  host: env.livekitUrl.replace(/^ws/, "http") || "http://livekit-not-configured", // wss://x -> https://x
+  host:
+    env.livekitUrl.replace(/^ws/, "http") || "http://livekit-not-configured", // wss://x -> https://x
   apiKey: env.livekitApiKey || "not-configured",
   secret: env.livekitApiSecret || "not-configured",
 });
@@ -63,18 +64,21 @@ export function browserToken(o: {
   return token.toJwt();
 }
 
-/** The hub's own token: hidden, sends data, never publishes media. */
+// The hub's LiveKit idenlist.
+export const HUB_IDENTITY = "hub";
+
+// The hub's own token. Not hidden: it publishes the translated voices, and
 export function hubToken(room: string) {
   const token = new AccessToken(env.livekitApiKey, env.livekitApiSecret, {
-    identity: "hub",
+    identity: HUB_IDENTITY,
     ttl: "12h",
   });
   token.addGrant({
     room,
     roomJoin: true,
-    hidden: true,
     canSubscribe: true,
-    canPublish: false,
+    canPublish: true,
+    canPublishSources: [TrackSource.MICROPHONE], // the voice tracks
     canPublishData: true,
   });
   return token.toJwt();
