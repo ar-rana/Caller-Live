@@ -1,12 +1,15 @@
 import * as z from "zod";
-import { isLanguageCode } from "../languages.js";
+import { getLanguage } from "../languages.js";
 
 // Prototype limit: 2-25 people per call. Enforced here, not in the database.
 // Same numbers as caller-live/lib/call-limits.ts.
 const MIN_PARTICIPANTS = 2;
 const MAX_PARTICIPANTS = 25;
 
-const LanguageCode = z.string().refine(isLanguageCode, "Unknown language code");
+// Only languages with a translated voice can be chosen (see VOICE_LANGUAGES).
+const LanguageCode = z
+  .string()
+  .refine((code) => !!getLanguage(code)?.voice, "Unsupported language");
 
 export const CallId = z.uuid();
 

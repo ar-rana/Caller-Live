@@ -54,6 +54,7 @@ export async function hub<T>(
 export interface CallInfo {
   id: string;
   title: string;
+  joinCode: string;
   hostLanguage: string;
   startedAt: string | null;
   maxParticipants: number;

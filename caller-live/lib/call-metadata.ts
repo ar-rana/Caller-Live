@@ -3,6 +3,10 @@
 
 export type Role = "host" | "subhost" | "participant";
 
+// caller-hub's own LiveKit participant.
+export const isHub = (participant: { identity: string }) =>
+  participant.identity === "hub";
+
 export interface ParticipantMetadata {
   role: Role;
   language: string;

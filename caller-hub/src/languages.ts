@@ -14,6 +14,8 @@
 //                  Voice availability is checked at runtime, not stored here.
 // - stt/translate: whether the language is enabled for that stage. All are
 //                  provisionally true until spike item 7 confirms coverage.
+// - voice:         a translated voice (Sarvam TTS) exists for it. Only these 11
+//                  are offered for speaking and listening (VOICE_LANGUAGES).
 import registry from "./lib/languages.json" with { type: "json" };
 
 export type LanguageCode = string;
@@ -28,9 +30,13 @@ export interface Language {
   speechLang: string;
   stt: boolean;
   translate: boolean;
+  voice: boolean;
 }
 
 export const LANGUAGES: readonly Language[] = registry.languages as Language[];
+
+/** Languages offered in the pickers and accepted by the hub: the ones with a voice. */
+export const VOICE_LANGUAGES = LANGUAGES.filter((l) => l.voice);
 
 
 const byCode = new Map(LANGUAGES.map((l) => [l.code, l]));
