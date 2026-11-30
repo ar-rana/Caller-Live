@@ -27,9 +27,10 @@ Caller Live adds a live speech pipeline to a normal video call:
    on its own.
 3. Each finished sentence is translated by **Azure AI Translator** into every
    language currently in the call, in a single request.
-4. Each listener gets the subtitle in their own language, and the browser can
-   read it aloud. Listeners who share the speaker's language get the original
-   voice instead.
+4. Each listener gets the subtitle in their own language and **hears it spoken**:
+   **Sarvam text-to-speech** turns each translated line into a voice, streamed
+   live into the call. Listeners who share the speaker's language hear the
+   original voice instead.
 5. Everything said is saved as a transcript, one section per language in call. The host
    can download it after the call.
 
@@ -46,7 +47,7 @@ can sit in an English lecture and understand very little of it. Caller Live
 lets that student follow the class **live in their home language**, ask
 questions in it (their words reach others translated), and keep a transcript
 to revise from. Live subtitles also help students who are hard of hearing.
-Read-aloud helps those who find reading fast subtitles difficult. And joining
+The translated voice helps those who find reading fast subtitles difficult. And joining
 needs only a link or a 6-digit code, with no account, so the tool doesn't
 become a barrier itself.
 
@@ -56,12 +57,16 @@ become a barrier itself.
 
 - Video calls with join link or 6-digit code; guests don't need an account,
   hosts sign in with Google.
-- 23 languages (the 22 scheduled Indian languages plus English) for listening
-  and speaking.
+- 11 languages for listening and speaking, the ones with a Sarvam voice:
+  English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi,
+  Tamil and Telugu.
 - Live speech-to-text (Sarvam Saaras v4, language auto-detected) and
   translation (Azure Translator), sent only to the listeners who need each
   language.
-- Same-language listeners hear the speaker's real voice; others get subtitles and read aloud.
+- Same-language listeners hear the speaker's real voice; everyone else hears a
+  **translated voice** (Sarvam Bulbul, streamed live) plus subtitles. Each
+  line is spoken once per language, shared by everyone listening in it.
+- The 6-digit join code and the link can be copied from the call header.
 - Host tools: Start/End, a People panel with mute, mute all, allow
   participants to unmute, remove, and add sub-hosts
   (signed-in users only).
@@ -75,31 +80,34 @@ Browser ──server actions──▶ Next.js (caller-live) ──internal key�
    │                                                                    │
    └────────────── audio / video / subtitles ───── LiveKit Cloud ◀──────┤
                                                                         ├──▶ Sarvam STT (per speaker)
-                                                                        └──▶ Azure Translator
+                                                                        ├──▶ Azure Translator
+                                                                        └──▶ Sarvam TTS (per listener language)
 ```
 
 - **caller-live** is the Next.js 16 app: pages, Google sign-in (Better Auth),
   dashboard, transcript downloads.
 - **caller-hub** is a small Node/Express service that runs live calls and handles all core activities of the application. It joins
-  each LiveKit room as a hidden participant and decides who receives whose
-  audio. It sends each unmuted speaker's audio to Sarvam, translates the text,
-  delivers subtitles, enforces moderation and writes the transcript.
-- **LiveKit Cloud** carries the audio, video and subtitle messages.
+  each LiveKit room as participant `hub` (hidden in the UI) and decides who
+  receives whose audio. It sends each unmuted speaker's audio to Sarvam,
+  translates the text, delivers subtitles, speaks the translation on one voice
+  track per listener language (`voice-<lang>`), enforces moderation and writes
+  the transcript.
+- **LiveKit Cloud** carries the audio, video, translated voices and subtitle messages.
 
 ### Tech stack
 
-| Layer           | Technology                                                           |
-| --------------- | -------------------------------------------------------------------- |
-| Web app         | Next.js 16 (App Router, Server Actions), React 19, TypeScript        |
-| UI              | Tailwind CSS 4, shadcn/ui (Base UI), lucide icons                    |
-| Auth            | Better Auth with Google sign-in                                      |
-| Database        | PostgreSQL 17, Prisma 7; the hub uses `pg` directly                  |
-| Hub             | Node.js 22, Express 5, zod (validation), jose (guest session tokens) |
-| Real-time media | LiveKit Cloud (WebRTC)                                               |
-| Speech-to-text  | Sarvam AI Saaras v4, realtime streaming (`sarvamai` SDK)             |
-| Translation     | Azure AI Translator (Text Translation v3)                            |
-| Read-aloud      | Browser Web Speech API (`speechSynthesis`)                           |
-| Packaging       | Docker, Docker Compose                                               |
+| Layer            | Technology                                                           |
+| ---------------- | -------------------------------------------------------------------- |
+| Web app          | Next.js 16 (App Router, Server Actions), React 19, TypeScript        |
+| UI               | Tailwind CSS 4, shadcn/ui (Base UI), lucide icons                    |
+| Auth             | Better Auth with Google sign-in                                      |
+| Database         | PostgreSQL 17, Prisma 7; the hub uses `pg` directly                  |
+| Hub              | Node.js 22, Express 5, zod (validation), jose (guest session tokens) |
+| Real-time media  | LiveKit Cloud (WebRTC)                                               |
+| Speech-to-text   | Sarvam AI Saaras v4, realtime streaming (`sarvamai` SDK)             |
+| Translation      | Azure AI Translator (Text Translation v3)                            |
+| Translated voice | Sarvam Bulbul v4-flash, streaming text-to-speech (`sarvamai` SDK)    |
+| Packaging        | Docker, Docker Compose                                               |
 
 ---
 
@@ -199,8 +207,8 @@ npm run dev                        # http://127.0.0.1:4000 (only Next calls it)
 2. Share the link or 6-digit code. Others join from the home page; they enter
    a name and the language they want to listen in.
 3. Press **Start**. Participants wait in a lobby until then.
-4. Unmute and speak. Same-language listeners hear you; everyone else hears in their own language and reads
-   subtitles in their language within a few seconds.
+4. Unmute and speak. Same-language listeners hear you; everyone else hears a
+   translated voice and reads subtitles in their language within a few seconds.
 5. Open **People** to moderate. To make someone a sub-host they must have
    joined while signed in.
 6. Press **End call**. The transcript is under **Recent calls** on the
@@ -208,7 +216,7 @@ npm run dev                        # http://127.0.0.1:4000 (only Next calls it)
 
 **Tips**
 
-- Use **Chrome**. Read-aloud voices and media support vary between browsers.
+- Use headphones when speaking, so your mic doesn't pick up the call audio by any chance.
 - Microphones only work on `localhost` or HTTPS. To test from a phone, use a
   tunnel or a local certificate.
 - If the browser shows **"Sound is off"**, click **Turn on sound** (browsers
